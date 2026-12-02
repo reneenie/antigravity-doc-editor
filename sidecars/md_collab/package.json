@@ -1,0 +1,6 @@
+{
+  "name": "md_collab",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Sidecar Markdown collaborative editor and commenter"
+}
