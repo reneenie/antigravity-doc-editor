@@ -117,11 +117,19 @@
     .comment-card {
       background: var(--panel-2); border: 1px solid var(--border);
       border-radius: 8px; padding: 8px 10px; font-size: 12px;
+      cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .comment-card:hover { border-color: #3f4a63; }
+    .comment-card.active {
+      border-color: var(--warn);
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
     }
     .comment-card.resolved { opacity: 0.55; }
     .comment-quote {
       font-size: 11px; color: var(--muted); border-left: 2px solid var(--accent);
-      padding-left: 6px; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      padding-left: 6px; margin-bottom: 5px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      overflow: hidden; line-height: 1.4;
     }
     .comment-body { line-height: 1.5; word-break: break-word; }
     .comment-meta {
@@ -144,6 +152,30 @@
       padding: 4px 6px; border-radius: 4px; display: none;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
+    .floating-comment-btn {
+      position: fixed; z-index: 999; display: none;
+      background: var(--accent); color: #fff; border: none;
+      border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 500;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); cursor: pointer;
+      align-items: center; gap: 4px; transform: translate(-50%, -100%);
+      transition: transform 0.1s, opacity 0.1s;
+    }
+    .floating-comment-btn:hover { background: #6aa0ff; }
+    mark.comment-mark {
+      background: rgba(251, 191, 36, 0.22); color: inherit;
+      border-bottom: 1.5px solid rgba(251, 191, 36, 0.75);
+      border-radius: 2px; padding: 0 1px; cursor: pointer;
+      transition: background 0.2s;
+    }
+    mark.comment-mark:hover, mark.comment-mark.flash {
+      background: rgba(251, 191, 36, 0.45);
+    }
+    .sync-active {
+      background: rgba(79, 140, 255, 0.12);
+      border-radius: 4px;
+      outline: 1px solid rgba(79, 140, 255, 0.28);
+      transition: background 0.2s;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -158,6 +190,9 @@
         <button class="btn" data-mode="preview">预览</button>
       </div>
       <button class="btn" id="toggleCommentsBtn">批注 (<span id="commentCount">0</span>)</button>
+      <button class="btn" id="undoBtn" title="撤销 (⌘Z)" disabled>↶ 撤销</button>
+      <button class="btn" id="redoBtn" title="重做 (⇧⌘Z)" disabled>↷ 重做</button>
+      <button class="btn" id="revertBtn" title="恢复到打开时的版本" disabled>↩ 恢复初版</button>
       <button class="btn primary" id="saveBtn" disabled>保存 (⌘S)</button>
       <span class="status" id="statusText">就绪</span>
     </div>
@@ -169,13 +204,13 @@
       <div class="preview-pane" id="previewPane"></div>
       <div class="comments-drawer" id="commentsDrawer">
         <div class="comments-header">
-          <span>划词批注 / 评论</span>
-          <span style="font-weight:400; color:var(--muted); font-size:11px;">选中正文后添加</span>
+          <span>划词批注</span>
+          <button class="btn" id="copyCommentsBtn" title="复制所有未解决批注" style="font-size:11px; padding:2px 7px;">📋 复制批注</button>
         </div>
         <div class="comments-list" id="commentsList"></div>
         <div class="comment-composer">
           <div class="quote-preview" id="quotePreview"></div>
-          <textarea id="commentInput" placeholder="输入批注或修改要求（先在左侧或预览区划选文本，也可直接留全局批注）..."></textarea>
+          <textarea id="commentInput" placeholder="输入批注或修改要求（⌘/Ctrl+Enter 提交）..."></textarea>
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <button class="btn" id="clearQuoteBtn" style="font-size:11px; padding:3px 6px; display:none;">清除引用</button>
             <button class="btn primary" id="addCommentBtn" style="margin-left:auto;">添加批注</button>
@@ -183,6 +218,7 @@
         </div>
       </div>
     </div>
+    <button class="floating-comment-btn" id="floatingCommentBtn">💬 添加批注</button>
   </div>
 
   <script>
@@ -194,17 +230,30 @@
     const commentsList = document.getElementById('commentsList');
     const commentCount = document.getElementById('commentCount');
     const saveBtn = document.getElementById('saveBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const redoBtn = document.getElementById('redoBtn');
+    const revertBtn = document.getElementById('revertBtn');
     const statusText = document.getElementById('statusText');
     const quotePreview = document.getElementById('quotePreview');
     const clearQuoteBtn = document.getElementById('clearQuoteBtn');
     const commentInput = document.getElementById('commentInput');
+    const floatingCommentBtn = document.getElementById('floatingCommentBtn');
+    const copyCommentsBtn = document.getElementById('copyCommentsBtn');
 
     let currentPath = '';
+    let initialContent = '';
     let lastSavedContent = '';
     let comments = [];
     let selectedQuote = '';
+    let pendingQuote = '';
+    let activeCommentIdx = -1;
     let viewMode = 'split';
     let showComments = true;
+    let historyStack = [];
+    let historyIndex = -1;
+    let historyTimer = null;
+    let autoSaveTimer = null;
+    let isSaving = false;
 
     const apiFetch = (path, opts) => {
       const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
@@ -242,45 +291,79 @@
         const line = lines[i];
         if (line.trim().startsWith('```')) {
           closeList(); closeTable();
-          if (!inCode) { html += '<pre><code>'; inCode = true; }
+          if (!inCode) { html += `<pre data-line="${i}"><code>`; inCode = true; }
           else { html += '</code></pre>'; inCode = false; }
           continue;
         }
         if (inCode) { html += escapeHtml(line) + '\n'; continue; }
-        if (/^\s*---+\s*$/.test(line)) { closeList(); closeTable(); html += '<hr/>'; continue; }
+        if (/^\s*---+\s*$/.test(line)) { closeList(); closeTable(); html += `<hr data-line="${i}"/>`; continue; }
         if (/^\|.*\|$/.test(line.trim())) {
           closeList();
           const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
           if (!inTable) {
             const next = (lines[i + 1] || '').trim();
             if (/^\|[\s:|-]+\|$/.test(next)) {
-              html += '<table><thead><tr>' + cells.map(c => `<th>${renderInline(c)}</th>`).join('') + '</tr></thead><tbody>';
+              html += `<table><thead><tr data-line="${i}">` + cells.map(c => `<th>${renderInline(c)}</th>`).join('') + '</tr></thead><tbody>';
               inTable = true; i++; continue;
             }
           } else {
-            html += '<tr>' + cells.map(c => `<td>${renderInline(c)}</td>`).join('') + '</tr>';
+            html += `<tr data-line="${i}">` + cells.map(c => `<td>${renderInline(c)}</td>`).join('') + '</tr>';
             continue;
           }
         } else { closeTable(); }
 
         const hm = /^(#{1,6})\s+(.*)$/.exec(line);
-        if (hm) { closeList(); html += `<h${hm[1].length}>${renderInline(hm[2])}</h${hm[1].length}>`; continue; }
-        if (line.startsWith('>')) { closeList(); html += `<blockquote>${renderInline(line.replace(/^>\s?/, ''))}</blockquote>`; continue; }
+        if (hm) { closeList(); html += `<h${hm[1].length} data-line="${i}">${renderInline(hm[2])}</h${hm[1].length}>`; continue; }
+        if (line.startsWith('>')) { closeList(); html += `<blockquote data-line="${i}">${renderInline(line.replace(/^>\s?/, ''))}</blockquote>`; continue; }
         const lm = /^\s*[-*]\s+(.*)$/.exec(line);
         if (lm) {
           if (!inList) { html += '<ul>'; inList = true; }
-          html += `<li>${renderInline(lm[1])}</li>`; continue;
+          html += `<li data-line="${i}">${renderInline(lm[1])}</li>`; continue;
         } else { closeList(); }
         if (line.trim() === '') { html += '<div style="height:6px;"></div>'; continue; }
-        html += `<p>${renderInline(line)}</p>`;
+        html += `<p data-line="${i}">${renderInline(line)}</p>`;
       }
       closeList(); closeTable();
       if (inCode) html += '</code></pre>';
       return html;
     }
 
+    function applyPreviewHighlights() {
+      const openTargets = comments
+        .map((c, idx) => ({ idx, quote: (c.quote || '').trim(), resolved: !!c.resolved }))
+        .filter(item => !item.resolved && item.quote.length >= 2);
+      if (!openTargets.length) return;
+
+      for (const item of openTargets) {
+        const candidates = [item.quote];
+        if (item.quote.length > 18) candidates.push(item.quote.slice(0, 18));
+        let matched = false;
+        for (const needle of candidates) {
+          if (matched) break;
+          const walker = document.createTreeWalker(previewPane, NodeFilter.SHOW_TEXT);
+          let node;
+          while ((node = walker.nextNode())) {
+            if (node.parentElement?.closest('mark.comment-mark, pre, code')) continue;
+            const pos = node.nodeValue.indexOf(needle);
+            if (pos === -1) continue;
+            const range = document.createRange();
+            range.setStart(node, pos);
+            range.setEnd(node, pos + needle.length);
+            const mark = document.createElement('mark');
+            mark.className = 'comment-mark';
+            mark.dataset.cidx = String(item.idx);
+            mark.title = '点击查看对应批注';
+            range.surroundContents(mark);
+            matched = true;
+            break;
+          }
+        }
+      }
+    }
+
     function updatePreview() {
       previewPane.innerHTML = renderMarkdown(editor.value);
+      applyPreviewHighlights();
     }
 
     function setMode(mode) {
@@ -290,17 +373,51 @@
       previewPane.classList.toggle('hidden', mode === 'edit');
     }
 
+    function focusCommentCard(idx) {
+      activeCommentIdx = idx;
+      if (!showComments) {
+        showComments = true;
+        commentsDrawer.classList.remove('hidden');
+      }
+      document.querySelectorAll('.comment-card').forEach(el => {
+        el.classList.toggle('active', Number(el.dataset.idx) === idx);
+      });
+      const target = commentsList.querySelector(`.comment-card[data-idx="${idx}"]`);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function jumpToQuote(idx) {
+      focusCommentCard(idx);
+      const quote = (comments[idx]?.quote || '').trim();
+      if (!quote) return;
+      if (viewMode !== 'edit') {
+        const mark = previewPane.querySelector(`mark.comment-mark[data-cidx="${idx}"]`);
+        if (mark) {
+          mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          mark.classList.add('flash');
+          setTimeout(() => mark.classList.remove('flash'), 1200);
+          return;
+        }
+      }
+      const pos = editor.value.indexOf(quote.slice(0, 24));
+      if (pos !== -1 && viewMode !== 'preview') {
+        editor.focus();
+        editor.setSelectionRange(pos, pos + Math.min(quote.length, 40));
+      }
+    }
+
     function renderComments() {
       const openCount = comments.filter(c => !c.resolved).length;
       commentCount.textContent = openCount;
       commentsList.innerHTML = '';
       if (!comments.length) {
-        commentsList.innerHTML = '<div style="color:var(--muted); font-size:12px; text-align:center; margin-top:20px;">暂无批注。在左侧编辑器或预览区划选文本，即可针对该段留评。</div>';
+        commentsList.innerHTML = '<div style="color:var(--muted); font-size:12px; text-align:center; margin-top:20px;">暂无批注。在正文划选文本后点击悬浮的「💬 添加批注」即可留评。</div>';
         return;
       }
       comments.forEach((c, idx) => {
         const card = document.createElement('div');
-        card.className = 'comment-card' + (c.resolved ? ' resolved' : '');
+        card.className = 'comment-card' + (c.resolved ? ' resolved' : '') + (idx === activeCommentIdx ? ' active' : '');
+        card.dataset.idx = String(idx);
         card.innerHTML = `
           ${c.quote ? `<div class="comment-quote" title="${escapeHtml(c.quote)}">“${escapeHtml(c.quote)}”</div>` : ''}
           <div class="comment-body">${escapeHtml(c.text)}</div>
@@ -363,17 +480,98 @@
       }
     }
 
+    function updateHistoryButtons() {
+      undoBtn.disabled = historyIndex <= 0 && editor.value === (historyStack[0] ?? editor.value);
+      redoBtn.disabled = historyIndex >= historyStack.length - 1;
+      revertBtn.disabled = !currentPath || editor.value === initialContent;
+    }
+
+    function pushHistory(content) {
+      if (historyIndex >= 0 && historyStack[historyIndex] === content) {
+        updateHistoryButtons();
+        return;
+      }
+      historyStack = historyStack.slice(0, historyIndex + 1);
+      historyStack.push(content);
+      if (historyStack.length > 100) {
+        historyStack.shift();
+      }
+      historyIndex = historyStack.length - 1;
+      updateHistoryButtons();
+    }
+
+    function flushPendingHistory() {
+      if (historyTimer) {
+        clearTimeout(historyTimer);
+        historyTimer = null;
+      }
+      pushHistory(editor.value);
+    }
+
+    function applyHistoryState(content) {
+      editor.value = content;
+      updatePreview();
+      updateHistoryButtons();
+      scheduleAutoSave(250);
+    }
+
+    function undoDoc() {
+      if (historyTimer) {
+        flushPendingHistory();
+      } else if (historyIndex >= 0 && editor.value !== historyStack[historyIndex]) {
+        pushHistory(editor.value);
+      }
+      if (historyIndex <= 0) return;
+      historyIndex--;
+      applyHistoryState(historyStack[historyIndex]);
+    }
+
+    function redoDoc() {
+      if (historyIndex >= historyStack.length - 1) return;
+      historyIndex++;
+      applyHistoryState(historyStack[historyIndex]);
+    }
+
+    function revertToInitial() {
+      if (!currentPath || editor.value === initialContent) return;
+      flushPendingHistory();
+      pushHistory(initialContent);
+      applyHistoryState(initialContent);
+      setStatus('已恢复初版并自动保存...', 'dirty');
+    }
+
+    function scheduleAutoSave(delay = 600) {
+      const dirty = editor.value !== lastSavedContent;
+      saveBtn.disabled = !dirty;
+      if (!dirty) return;
+      setStatus('有未保存修改，即将自动保存...', 'dirty');
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => {
+        autoSaveTimer = null;
+        saveDoc(true);
+      }, delay);
+    }
+
     async function loadDoc(path) {
       try {
+        if (autoSaveTimer) {
+          clearTimeout(autoSaveTimer);
+          autoSaveTimer = null;
+          if (currentPath && editor.value !== lastSavedContent) await saveDoc(true);
+        }
         setStatus('正在加载文档...');
         const res = await apiFetch('/api/doc?path=' + encodeURIComponent(path), { method: 'GET' });
         if (!res.ok) { setStatus('加载失败: ' + res.status, 'dirty'); return; }
         const data = await res.json();
         currentPath = data.path;
+        initialContent = data.content;
         editor.value = data.content;
         lastSavedContent = data.content;
+        historyStack = [data.content];
+        historyIndex = 0;
         comments = data.comments || [];
         saveBtn.disabled = true;
+        updateHistoryButtons();
         updatePreview();
         renderComments();
         setStatus('已加载 ' + data.name, 'saved');
@@ -382,59 +580,291 @@
       }
     }
 
-    async function saveDoc() {
-      if (!currentPath) return;
+    async function saveDoc(isAuto = false) {
+      if (!currentPath || isSaving) return;
+      const contentToSave = editor.value;
+      if (contentToSave === lastSavedContent) {
+        saveBtn.disabled = true;
+        return;
+      }
+      isSaving = true;
       try {
-        setStatus('保存中...');
+        setStatus(isAuto ? '自动保存中...' : '保存中...');
         const res = await apiFetch('/api/doc/save', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: currentPath, content: editor.value })
+          body: JSON.stringify({ path: currentPath, content: contentToSave })
         });
         if (res.ok) {
-          lastSavedContent = editor.value;
-          saveBtn.disabled = true;
-          setStatus('已保存 ' + new Date().toLocaleTimeString(), 'saved');
+          lastSavedContent = contentToSave;
+          const stillDirty = editor.value !== lastSavedContent;
+          saveBtn.disabled = !stillDirty;
+          setStatus((isAuto ? '已自动保存 ' : '已保存 ') + new Date().toLocaleTimeString(), stillDirty ? 'dirty' : 'saved');
+          if (stillDirty) scheduleAutoSave(400);
         } else {
           setStatus('保存失败: ' + res.status, 'dirty');
         }
       } catch (err) {
         setStatus('保存异常: ' + err.message, 'dirty');
+      } finally {
+        isSaving = false;
       }
     }
 
-    function captureSelection(srcEl) {
+    function hideFloatingBtn() {
+      floatingCommentBtn.style.display = 'none';
+      pendingQuote = '';
+    }
+
+    function setComposerQuote(q) {
+      selectedQuote = q;
+      if (q) {
+        quotePreview.textContent = '引用：' + q;
+        quotePreview.style.display = 'block';
+        clearQuoteBtn.style.display = 'inline-flex';
+      } else {
+        quotePreview.style.display = 'none';
+        clearQuoteBtn.style.display = 'none';
+      }
+    }
+
+    function showFloatingBtnAt(x, y, text) {
+      pendingQuote = text.slice(0, 240);
+      const clampedX = Math.max(60, Math.min(window.innerWidth - 60, x));
+      const clampedY = Math.max(44, y - 8);
+      floatingCommentBtn.style.left = clampedX + 'px';
+      floatingCommentBtn.style.top = clampedY + 'px';
+      floatingCommentBtn.style.display = 'inline-flex';
+    }
+
+    function captureSelection(srcEl, mouseEvent) {
       let text = '';
       if (srcEl === editor) {
         text = editor.value.slice(editor.selectionStart, editor.selectionEnd).trim();
+        if (text && mouseEvent) {
+          showFloatingBtnAt(mouseEvent.clientX, mouseEvent.clientY, text);
+          return;
+        }
       } else {
-        text = (window.getSelection()?.toString() || '').trim();
+        const sel = window.getSelection();
+        text = (sel?.toString() || '').trim();
+        if (text && sel.rangeCount > 0) {
+          const rect = sel.getRangeAt(0).getBoundingClientRect();
+          if (rect.width > 0 || rect.height > 0) {
+            showFloatingBtnAt(rect.left + rect.width / 2, rect.top, text);
+            return;
+          }
+          if (mouseEvent) {
+            showFloatingBtnAt(mouseEvent.clientX, mouseEvent.clientY, text);
+            return;
+          }
+        }
       }
-      if (text) {
-        selectedQuote = text.slice(0, 120);
-        quotePreview.textContent = '引用：' + selectedQuote;
-        quotePreview.style.display = 'block';
-        clearQuoteBtn.style.display = 'inline-flex';
-      }
+      hideFloatingBtn();
+    }
+
+    async function submitComment() {
+      const text = commentInput.value.trim();
+      if (!text) return;
+      comments.unshift({
+        quote: selectedQuote,
+        text,
+        resolved: false,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      activeCommentIdx = 0;
+      commentInput.value = '';
+      setComposerQuote('');
+      updatePreview();
+      renderComments();
+      await persistComments();
     }
 
     editor.addEventListener('input', () => {
       updatePreview();
-      const dirty = editor.value !== lastSavedContent;
-      saveBtn.disabled = !dirty;
-      setStatus(dirty ? '有未保存修改' : '已同步', dirty ? 'dirty' : 'saved');
+      if (historyTimer) clearTimeout(historyTimer);
+      historyTimer = setTimeout(() => {
+        historyTimer = null;
+        pushHistory(editor.value);
+      }, 400);
+      updateHistoryButtons();
+      scheduleAutoSave(600);
     });
-    editor.addEventListener('mouseup', () => captureSelection(editor));
-    previewPane.addEventListener('mouseup', () => captureSelection(previewPane));
+    editor.addEventListener('blur', () => {
+      flushPendingHistory();
+      if (autoSaveTimer) {
+        clearTimeout(autoSaveTimer);
+        autoSaveTimer = null;
+      }
+      if (editor.value !== lastSavedContent) saveDoc(true);
+    });
+    // ---------- 双向同步滚动与定位 ----------
+    let syncScrollLock = null;
+    let syncScrollTimer = null;
+
+    function syncScroll(fromEl, toEl, lockName) {
+      if (viewMode !== 'split') return;
+      if (syncScrollLock && syncScrollLock !== lockName) return;
+      syncScrollLock = lockName;
+      const fromMax = fromEl.scrollHeight - fromEl.clientHeight;
+      const toMax = toEl.scrollHeight - toEl.clientHeight;
+      if (fromMax > 0 && toMax > 0) {
+        toEl.scrollTop = (fromEl.scrollTop / fromMax) * toMax;
+      }
+      if (syncScrollTimer) clearTimeout(syncScrollTimer);
+      syncScrollTimer = setTimeout(() => { syncScrollLock = null; }, 80);
+    }
+
+    editor.addEventListener('scroll', () => syncScroll(editor, previewPane, 'editor'));
+    previewPane.addEventListener('scroll', () => syncScroll(previewPane, editor, 'preview'));
+
+    function highlightPreviewLine(lineIdx) {
+      previewPane.querySelectorAll('.sync-active').forEach(el => el.classList.remove('sync-active'));
+      let target = previewPane.querySelector(`[data-line="${lineIdx}"]`);
+      if (!target) {
+        // 找最近的前一个有 data-line 的元素
+        const all = [...previewPane.querySelectorAll('[data-line]')];
+        for (let i = all.length - 1; i >= 0; i--) {
+          if (Number(all[i].dataset.line) <= lineIdx) { target = all[i]; break; }
+        }
+      }
+      if (target) {
+        target.classList.add('sync-active');
+        if (viewMode === 'split') {
+          syncScrollLock = 'editor';
+          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          if (syncScrollTimer) clearTimeout(syncScrollTimer);
+          syncScrollTimer = setTimeout(() => { syncScrollLock = null; }, 350);
+        }
+      }
+    }
+
+    function syncPreviewFromEditorCursor() {
+      if (viewMode !== 'split') return;
+      const lineIdx = editor.value.slice(0, editor.selectionStart).split('\n').length - 1;
+      highlightPreviewLine(lineIdx);
+    }
+
+    function locateEditorByLineAndText(lineIdx, selectedText, shouldFocus) {
+      if (viewMode === 'preview') return;
+      const lines = editor.value.split('\n');
+      const clamped = Math.max(0, Math.min(lines.length - 1, lineIdx));
+      let lineStart = 0;
+      for (let i = 0; i < clamped; i++) lineStart += lines[i].length + 1;
+      const lineLen = lines[clamped].length;
+
+      let selStart = lineStart;
+      let selEnd = lineStart + lineLen;
+      if (selectedText) {
+        const needle = selectedText.slice(0, 60);
+        const inLine = lines[clamped].indexOf(needle);
+        if (inLine !== -1) {
+          selStart = lineStart + inLine;
+          selEnd = selStart + needle.length;
+        } else {
+          const nearStart = Math.max(0, lineStart - 200);
+          const nearIdx = editor.value.indexOf(needle, nearStart);
+          if (nearIdx !== -1 && nearIdx < lineStart + lineLen + 300) {
+            selStart = nearIdx;
+            selEnd = nearIdx + needle.length;
+          }
+        }
+      }
+
+      syncScrollLock = 'preview';
+      const totalLines = Math.max(1, lines.length);
+      const targetScroll = (clamped / totalLines) * editor.scrollHeight - editor.clientHeight * 0.35;
+      editor.scrollTop = Math.max(0, targetScroll);
+      if (shouldFocus) {
+        editor.focus();
+        editor.setSelectionRange(selStart, selEnd);
+      }
+      if (syncScrollTimer) clearTimeout(syncScrollTimer);
+      syncScrollTimer = setTimeout(() => { syncScrollLock = null; }, 200);
+    }
+
+    editor.addEventListener('mouseup', (e) => {
+      captureSelection(editor, e);
+      syncPreviewFromEditorCursor();
+    });
+    editor.addEventListener('keyup', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) {
+        syncPreviewFromEditorCursor();
+      }
+    });
+    previewPane.addEventListener('mouseup', (e) => setTimeout(() => {
+      captureSelection(previewPane, e);
+      const selText = (window.getSelection()?.toString() || '').trim();
+      const block = e.target.closest('[data-line]');
+      if (block) {
+        const lineIdx = Number(block.dataset.line);
+        previewPane.querySelectorAll('.sync-active').forEach(el => el.classList.remove('sync-active'));
+        block.classList.add('sync-active');
+        // 若有划词文本，仅同步滚动定位但不抢焦点（保留悬浮「添加批注」按钮）；无划词文本则聚焦并选中该行方便直接修改
+        locateEditorByLineAndText(lineIdx, selText, !selText);
+      }
+    }, 0));
+
+    previewPane.addEventListener('click', (e) => {
+      const mark = e.target.closest('mark.comment-mark');
+      if (mark) {
+        hideFloatingBtn();
+        focusCommentCard(Number(mark.dataset.cidx));
+      }
+    });
+
+    document.addEventListener('mousedown', (e) => {
+      if (e.target !== floatingCommentBtn && !floatingCommentBtn.contains(e.target)) {
+        if (!e.target.closest('#previewPane, #editor')) hideFloatingBtn();
+      }
+    });
+
+    floatingCommentBtn.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    floatingCommentBtn.addEventListener('click', () => {
+      if (!pendingQuote) return;
+      setComposerQuote(pendingQuote);
+      hideFloatingBtn();
+      if (!showComments) {
+        showComments = true;
+        commentsDrawer.classList.remove('hidden');
+      }
+      commentInput.focus();
+    });
 
     document.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (!saveBtn.disabled) saveDoc();
+        if (autoSaveTimer) {
+          clearTimeout(autoSaveTimer);
+          autoSaveTimer = null;
+        }
+        if (!saveBtn.disabled) saveDoc(false);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && document.activeElement !== commentInput) {
+        e.preventDefault();
+        if (e.shiftKey) redoDoc();
+        else undoDoc();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y' && document.activeElement !== commentInput) {
+        e.preventDefault();
+        redoDoc();
+      } else if (e.key === 'Escape') {
+        hideFloatingBtn();
       }
     });
 
-    saveBtn.addEventListener('click', saveDoc);
+    commentInput.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        submitComment();
+      }
+    });
+
+    undoBtn.addEventListener('click', undoDoc);
+    redoBtn.addEventListener('click', redoDoc);
+    revertBtn.addEventListener('click', revertToInitial);
+    saveBtn.addEventListener('click', () => saveDoc(false));
     document.getElementById('refreshBtn').addEventListener('click', () => loadFiles(true));
     fileSelect.addEventListener('change', () => loadDoc(fileSelect.value));
     document.querySelectorAll('[data-mode]').forEach(btn => {
@@ -444,35 +874,46 @@
       showComments = !showComments;
       commentsDrawer.classList.toggle('hidden', !showComments);
     });
-    clearQuoteBtn.addEventListener('click', () => {
-      selectedQuote = '';
-      quotePreview.style.display = 'none';
-      clearQuoteBtn.style.display = 'none';
+    clearQuoteBtn.addEventListener('click', () => setComposerQuote(''));
+    document.getElementById('addCommentBtn').addEventListener('click', submitComment);
+
+    copyCommentsBtn.addEventListener('click', async () => {
+      const open = comments.filter(c => !c.resolved);
+      if (!open.length) {
+        setStatus('暂无未解决批注');
+        return;
+      }
+      const mdText = open.map((c, i) =>
+        c.quote ? `${i + 1}. 「${c.quote}」\n   修改意见：${c.text}` : `${i + 1}. [全局] ${c.text}`
+      ).join('\n');
+      try {
+        await navigator.clipboard.writeText(mdText);
+        const orig = copyCommentsBtn.textContent;
+        copyCommentsBtn.textContent = '已复制 ✓';
+        setTimeout(() => { copyCommentsBtn.textContent = orig; }, 1500);
+      } catch {
+        setStatus('复制失败，请检查剪贴板权限', 'dirty');
+      }
     });
-    document.getElementById('addCommentBtn').addEventListener('click', async () => {
-      const text = commentInput.value.trim();
-      if (!text) return;
-      comments.unshift({
-        quote: selectedQuote,
-        text,
-        resolved: false,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      });
-      commentInput.value = '';
-      selectedQuote = '';
-      quotePreview.style.display = 'none';
-      clearQuoteBtn.style.display = 'none';
-      renderComments();
-      await persistComments();
-    });
+
     commentsList.addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-act]');
-      if (!btn) return;
-      const idx = Number(btn.dataset.idx);
-      if (btn.dataset.act === 'resolve') comments[idx].resolved = !comments[idx].resolved;
-      else if (btn.dataset.act === 'del') comments.splice(idx, 1);
-      renderComments();
-      await persistComments();
+      if (btn) {
+        const idx = Number(btn.dataset.idx);
+        if (btn.dataset.act === 'resolve') comments[idx].resolved = !comments[idx].resolved;
+        else if (btn.dataset.act === 'del') {
+          comments.splice(idx, 1);
+          if (activeCommentIdx === idx) activeCommentIdx = -1;
+        }
+        updatePreview();
+        renderComments();
+        await persistComments();
+        return;
+      }
+      const card = e.target.closest('.comment-card');
+      if (card) {
+        jumpToQuote(Number(card.dataset.idx));
+      }
     });
 
     loadFiles(false);
