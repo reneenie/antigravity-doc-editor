@@ -229,7 +229,6 @@
       <button class="btn" id="redoBtn" disabled title="重做 (⌘⇧Z)">↷</button>
       <button class="btn" id="revertBtn" disabled title="恢复打开时的初版">恢复初版</button>
       <button class="btn active" id="toggleCommentsBtn">批注 (<span id="commentCount">0</span>)</button>
-      <button class="btn primary" id="saveBtn" disabled>保存</button>
       <span class="status" id="statusText">就绪</span>
     </div>
 
@@ -281,7 +280,6 @@
     const commentsDrawer = document.getElementById('commentsDrawer');
     const commentsList = document.getElementById('commentsList');
     const commentCount = document.getElementById('commentCount');
-    const saveBtn = document.getElementById('saveBtn');
     const undoBtn = document.getElementById('undoBtn');
     const redoBtn = document.getElementById('redoBtn');
     const revertBtn = document.getElementById('revertBtn');
@@ -591,7 +589,6 @@
 
     function scheduleAutoSave(delay = 600) {
       const dirty = currentMarkdown !== lastSavedMarkdown;
-      saveBtn.disabled = !dirty;
       if (!dirty) return;
       setStatus('已修改，自动保存中...', 'dirty');
       if (autoSaveTimer) clearTimeout(autoSaveTimer);
@@ -607,10 +604,7 @@
       else currentMarkdown = rawEditor.value;
 
       const toSave = currentMarkdown;
-      if (toSave === lastSavedMarkdown) {
-        saveBtn.disabled = true;
-        return;
-      }
+      if (toSave === lastSavedMarkdown) return;
       isSaving = true;
       try {
         setStatus(isAuto ? '自动保存中...' : '保存中...');
@@ -622,7 +616,6 @@
         if (res.ok) {
           lastSavedMarkdown = toSave;
           const stillDirty = currentMarkdown !== lastSavedMarkdown;
-          saveBtn.disabled = !stillDirty;
           setStatus((isAuto ? '已自动保存 ' : '已保存 ') + new Date().toLocaleTimeString(), stillDirty ? 'dirty' : 'saved');
           if (stillDirty) scheduleAutoSave(400);
         } else {
@@ -926,7 +919,6 @@
         historyStack = [data.content];
         historyIndex = 0;
         comments = data.comments || [];
-        saveBtn.disabled = true;
         updateHistoryButtons();
         renderDocFromMarkdown(data.content);
         renderComments();
@@ -966,7 +958,6 @@
     undoBtn.addEventListener('click', undoDoc);
     redoBtn.addEventListener('click', redoDoc);
     revertBtn.addEventListener('click', revertToInitial);
-    saveBtn.addEventListener('click', () => saveDoc(false));
     document.getElementById('refreshBtn').addEventListener('click', () => loadFiles(true));
     fileSelect.addEventListener('change', () => loadDoc(fileSelect.value));
     document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
