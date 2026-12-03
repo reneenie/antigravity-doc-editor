@@ -211,6 +211,25 @@
       padding: 4px 7px; border-radius: 0 4px 4px 0; display: none;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
+
+    /* Diff & History View */
+    .diff-pane {
+      flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column;
+      background: var(--bg);
+    }
+    .diff-toolbar {
+      padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px;
+    }
+    .diff-body {
+      flex: 1; overflow-y: auto; padding: 16px 24px 60px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.65;
+    }
+    .diff-line { padding: 2px 10px; border-radius: 3px; white-space: pre-wrap; word-break: break-word; }
+    .diff-add { background: rgba(52, 211, 153, 0.14); color: #6ee7b7; border-left: 3px solid var(--green); }
+    .diff-del { background: rgba(248, 113, 113, 0.14); color: #fca5a5; border-left: 3px solid var(--danger); text-decoration: line-through; }
+    .diff-ctx { color: var(--muted); }
+    .diff-sep { color: var(--accent); margin: 10px 0 4px; font-weight: 600; }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -223,12 +242,14 @@
       <div style="display:flex; gap:3px;">
         <button class="btn active" data-mode="doc" title="类飞书所见即所得直接编辑">文档</button>
         <button class="btn" data-mode="raw" title="Markdown 源码编辑">源码</button>
+        <button class="btn" data-mode="diff" title="查看历史版本与初版差异对比">历史/对比</button>
       </div>
       <div class="divider"></div>
       <button class="btn" id="undoBtn" disabled title="撤销 (⌘Z)">↶</button>
       <button class="btn" id="redoBtn" disabled title="重做 (⌘⇧Z)">↷</button>
       <button class="btn" id="revertBtn" disabled title="恢复打开时的初版">恢复初版</button>
       <button class="btn active" id="toggleCommentsBtn">批注 (<span id="commentCount">0</span>)</button>
+      <button class="btn primary" id="copyDiffForAiBtn" title="一键复制精简 Diff 与未解决批注给 AI（最省 token）">📋 复制变更给 AI</button>
       <span class="status" id="statusText">就绪</span>
     </div>
 
@@ -238,6 +259,16 @@
       </div>
       <div class="raw-pane hidden" id="rawPane">
         <textarea id="rawEditor" spellcheck="false" placeholder="正在加载文档..."></textarea>
+      </div>
+      <div class="diff-pane hidden" id="diffPane">
+        <div class="diff-toolbar">
+          <span style="color:var(--muted);">对比基准：</span>
+          <select id="historySelect"></select>
+          <button class="btn" id="restoreHistoryBtn">恢复此版本</button>
+          <button class="btn" id="onlyChangesBtn">仅看改动</button>
+          <span id="diffSummary" style="margin-left:auto; color:var(--muted);"></span>
+        </div>
+        <div class="diff-body" id="diffBody"></div>
       </div>
       <div class="comments-drawer" id="commentsDrawer">
         <div class="comments-header">
@@ -290,12 +321,21 @@
     const floatingToolbar = document.getElementById('floatingToolbar');
     const ftCommentBtn = document.getElementById('ftCommentBtn');
     const copyCommentsBtn = document.getElementById('copyCommentsBtn');
+    const diffPane = document.getElementById('diffPane');
+    const diffBody = document.getElementById('diffBody');
+    const diffSummary = document.getElementById('diffSummary');
+    const historySelect = document.getElementById('historySelect');
+    const restoreHistoryBtn = document.getElementById('restoreHistoryBtn');
+    const onlyChangesBtn = document.getElementById('onlyChangesBtn');
+    const copyDiffForAiBtn = document.getElementById('copyDiffForAiBtn');
 
     let currentPath = '';
     let initialMarkdown = '';
     let currentMarkdown = '';
     let lastSavedMarkdown = '';
     let comments = [];
+    let docHistory = [];
+    let onlyShowChanges = false;
     let selectedQuote = '';
     let pendingQuote = '';
     let activeCommentIdx = -1;
@@ -614,6 +654,11 @@
           body: JSON.stringify({ path: currentPath, content: toSave })
         });
         if (res.ok) {
+          const savedData = await res.json().catch(() => ({}));
+          if (Array.isArray(savedData.history)) {
+            docHistory = savedData.history;
+            renderHistorySelect();
+          }
           lastSavedMarkdown = toSave;
           const stillDirty = currentMarkdown !== lastSavedMarkdown;
           setStatus((isAuto ? '已自动保存 ' : '已保存 ') + new Date().toLocaleTimeString(), stillDirty ? 'dirty' : 'saved');
@@ -853,21 +898,90 @@
     });
     rawEditor.addEventListener('mouseup', (e) => setTimeout(() => showToolbarForSelection(e), 0));
 
+    // ---------- Line Diff & History ----------
+    function computeLineDiff(oldStr, newStr) {
+      const a = oldStr.replace(/\r\n/g, '\n').split('\n');
+      const b = newStr.replace(/\r\n/g, '\n').split('\n');
+      const m = a.length, n = b.length;
+      const dp = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
+      for (let i = m - 1; i >= 0; i--) {
+        for (let j = n - 1; j >= 0; j--) {
+          dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+        }
+      }
+      const ops = [];
+      let i = 0, j = 0;
+      while (i < m && j < n) {
+        if (a[i] === b[j]) { ops.push({ type: 'eq', text: a[i] }); i++; j++; }
+        else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ type: 'del', text: a[i] }); i++; }
+        else { ops.push({ type: 'add', text: b[j] }); j++; }
+      }
+      while (i < m) ops.push({ type: 'del', text: a[i++] });
+      while (j < n) ops.push({ type: 'add', text: b[j++] });
+      return ops;
+    }
+
+    function renderHistorySelect() {
+      const prev = historySelect.value;
+      historySelect.innerHTML = '';
+      docHistory.forEach((h, idx) => {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = `[v${idx + 1}] ${h.label || '快照'} (${h.time || ''})`;
+        historySelect.appendChild(opt);
+      });
+      if (prev && Number(prev) < docHistory.length) historySelect.value = prev;
+      else historySelect.value = '0';
+    }
+
+    function renderDiffView() {
+      if (viewMode === 'doc') currentMarkdown = htmlToMarkdown(docCanvas);
+      else if (viewMode === 'raw') currentMarkdown = rawEditor.value;
+
+      const idx = Number(historySelect.value || 0);
+      const baseSnap = docHistory[idx] || { content: initialMarkdown };
+      const ops = computeLineDiff(baseSnap.content || '', currentMarkdown);
+      const added = ops.filter(o => o.type === 'add' && o.text.trim()).length;
+      const removed = ops.filter(o => o.type === 'del' && o.text.trim()).length;
+      diffSummary.textContent = `+${added} 行新增 / -${removed} 行删除`;
+
+      if (added === 0 && removed === 0) {
+        diffBody.innerHTML = '<div style="color:var(--muted); text-align:center; margin-top:40px;">与所选版本完全一致，暂无内容差异。</div>';
+        return;
+      }
+
+      const htmlParts = [];
+      for (let i = 0; i < ops.length; i++) {
+        const o = ops[i];
+        if (onlyShowChanges && o.type === 'eq') continue;
+        if (o.type === 'add') htmlParts.push(`<div class="diff-line diff-add">+ ${escapeHtml(o.text)}</div>`);
+        else if (o.type === 'del') htmlParts.push(`<div class="diff-line diff-del">- ${escapeHtml(o.text)}</div>`);
+        else htmlParts.push(`<div class="diff-line diff-ctx">  ${escapeHtml(o.text)}</div>`);
+      }
+      diffBody.innerHTML = htmlParts.join('');
+    }
+
     // ---------- Mode Switching ----------
     function setMode(mode) {
       if (mode === viewMode) return;
       if (viewMode === 'doc') {
         currentMarkdown = htmlToMarkdown(docCanvas);
         rawEditor.value = currentMarkdown;
-      } else {
+      } else if (viewMode === 'raw') {
         currentMarkdown = rawEditor.value;
         renderDocFromMarkdown(currentMarkdown);
+      } else if (mode === 'doc') {
+        renderDocFromMarkdown(currentMarkdown);
+      } else if (mode === 'raw') {
+        rawEditor.value = currentMarkdown;
       }
       viewMode = mode;
       document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
       docScroll.classList.toggle('hidden', mode !== 'doc');
       rawPane.classList.toggle('hidden', mode !== 'raw');
+      diffPane.classList.toggle('hidden', mode !== 'diff');
       hideToolbar();
+      if (mode === 'diff') renderDiffView();
     }
 
     // ---------- File Loading ----------
@@ -912,16 +1026,19 @@
         if (!res.ok) { setStatus('加载失败: ' + res.status, 'dirty'); return; }
         const data = await res.json();
         currentPath = data.path;
-        initialMarkdown = data.content;
+        docHistory = Array.isArray(data.history) && data.history.length ? data.history : [{ label: '初始版本', time: '', content: data.content }];
+        initialMarkdown = docHistory[0].content;
         currentMarkdown = data.content;
         lastSavedMarkdown = data.content;
         rawEditor.value = data.content;
         historyStack = [data.content];
         historyIndex = 0;
         comments = data.comments || [];
+        renderHistorySelect();
         updateHistoryButtons();
         renderDocFromMarkdown(data.content);
         renderComments();
+        if (viewMode === 'diff') renderDiffView();
         setStatus('已加载 ' + data.name, 'saved');
       } catch (err) {
         setStatus('读取异常: ' + err.message, 'dirty');
@@ -952,6 +1069,54 @@
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault();
         submitComment();
+      }
+    });
+
+    historySelect.addEventListener('change', renderDiffView);
+    onlyChangesBtn.addEventListener('click', () => {
+      onlyShowChanges = !onlyShowChanges;
+      onlyChangesBtn.classList.toggle('active', onlyShowChanges);
+      renderDiffView();
+    });
+    restoreHistoryBtn.addEventListener('click', () => {
+      const idx = Number(historySelect.value || 0);
+      const target = docHistory[idx];
+      if (!target) return;
+      pushHistory(target.content);
+      applyHistoryState(target.content);
+      setMode('doc');
+      setStatus(`已恢复至 [v${idx + 1}] ${target.label || '历史版本'}`, 'saved');
+    });
+
+    copyDiffForAiBtn.addEventListener('click', async () => {
+      if (viewMode === 'doc') currentMarkdown = htmlToMarkdown(docCanvas);
+      else if (viewMode === 'raw') currentMarkdown = rawEditor.value;
+
+      const ops = computeLineDiff(initialMarkdown, currentMarkdown);
+      const changedLines = ops
+        .filter(o => (o.type === 'add' || o.type === 'del') && o.text.trim())
+        .map(o => (o.type === 'add' ? `+ ${o.text}` : `- ${o.text}`));
+      const openComments = comments.filter(c => !c.resolved);
+
+      if (!changedLines.length && !openComments.length) {
+        setStatus('当前暂无改动或未解决批注');
+        return;
+      }
+
+      const parts = [`请基于我对文档（${currentPath.split('/').pop()}）的以下改动与批注，先总结我的修改重点与表达偏好，再推进下一步：`];
+      if (changedLines.length) {
+        parts.push('\n### 正文改动（精简 Diff）\n```diff\n' + changedLines.join('\n') + '\n```');
+      }
+      if (openComments.length) {
+        parts.push('\n### 划词批注\n' + openComments.map((c, i) =>
+          c.quote ? `${i + 1}. 引用「${c.quote}」→ 意见：${c.text}` : `${i + 1}. [全局] ${c.text}`
+        ).join('\n'));
+      }
+      try {
+        await navigator.clipboard.writeText(parts.join('\n'));
+        setStatus(`已复制变更（${changedLines.length} 行Diff + ${openComments.length} 条批注）`, 'saved');
+      } catch {
+        setStatus('复制失败', 'dirty');
       }
     });
 

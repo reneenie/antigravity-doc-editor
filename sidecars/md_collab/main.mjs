@@ -101,6 +101,10 @@ function commentsPathFor(mdPath) {
   return `${mdPath}.comments.json`;
 }
 
+function historyPathFor(mdPath) {
+  return `${mdPath}.history.json`;
+}
+
 function readComments(mdPath) {
   const cp = commentsPathFor(mdPath);
   if (!existsSync(cp)) return [];
@@ -110,6 +114,51 @@ function readComments(mdPath) {
   } catch {
     return [];
   }
+}
+
+function readHistory(mdPath, fallbackContent = null) {
+  const hp = historyPathFor(mdPath);
+  let list = [];
+  if (existsSync(hp)) {
+    try {
+      const raw = JSON.parse(readFileSync(hp, 'utf-8'));
+      if (Array.isArray(raw)) list = raw;
+    } catch {}
+  }
+  if (!list.length && typeof fallbackContent === 'string') {
+    list = [{
+      id: Date.now(),
+      ts: Date.now(),
+      time: new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+      label: '初始版本',
+      content: fallbackContent,
+    }];
+    try { writeFileSync(hp, JSON.stringify(list, null, 2), 'utf-8'); } catch {}
+  }
+  return list;
+}
+
+function maybeAppendHistory(mdPath, content, forceLabel = '') {
+  const hp = historyPathFor(mdPath);
+  const list = readHistory(mdPath, content);
+  const last = list[list.length - 1];
+  const now = Date.now();
+  const changed = !last || last.content !== content;
+  const elapsed = last ? (now - (last.ts || 0)) : Infinity;
+  if (!changed) return list;
+  if (!forceLabel && elapsed < 60 * 1000) return list;
+
+  list.push({
+    id: now,
+    ts: now,
+    time: new Date(now).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }),
+    label: forceLabel || `自动快照`,
+    content,
+  });
+  // Keep initial version (index 0) + latest 14 snapshots (max 15 total)
+  const trimmed = list.length > 15 ? [list[0], ...list.slice(-14)] : list;
+  try { writeFileSync(hp, JSON.stringify(trimmed, null, 2), 'utf-8'); } catch {}
+  return trimmed;
 }
 
 app.page('/', () => readFileSync(join(__dirname, 'index.html'), 'utf-8'));
@@ -128,8 +177,9 @@ app.api('/api/doc', (data) => {
   if (!existsSync(safePath)) return new Response(JSON.stringify({ error: 'File not found' }), { status: 404, contentType: 'application/json' });
   const content = readFileSync(safePath, 'utf-8');
   const comments = readComments(safePath);
+  const history = readHistory(safePath, content);
   const st = statSync(safePath);
-  return { path: safePath, name: basename(safePath), content, comments, mtime: st.mtimeMs };
+  return { path: safePath, name: basename(safePath), content, comments, history, mtime: st.mtimeMs };
 }, 'GET');
 
 app.api('/api/doc/save', (data) => {
@@ -138,8 +188,9 @@ app.api('/api/doc/save', (data) => {
   if (typeof data.content !== 'string') return new Response(JSON.stringify({ error: 'Missing content' }), { status: 400, contentType: 'application/json' });
   mkdirSync(dirname(safePath), { recursive: true });
   writeFileSync(safePath, data.content, 'utf-8');
+  const history = maybeAppendHistory(safePath, data.content, typeof data.snapshotLabel === 'string' ? data.snapshotLabel : '');
   const st = statSync(safePath);
-  return { ok: true, path: safePath, mtime: st.mtimeMs };
+  return { ok: true, path: safePath, mtime: st.mtimeMs, history };
 }, 'POST');
 
 app.api('/api/doc/comments', (data) => {
