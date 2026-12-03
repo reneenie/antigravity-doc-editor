@@ -7,6 +7,7 @@
   <style>
     :root {
       --bg: #0f1117;
+      --paper: #13161f;
       --panel: #161922;
       --panel-2: #1d212d;
       --border: #2a3040;
@@ -23,86 +24,145 @@
       margin: 0; padding: 0; height: 100%; width: 100%;
       background: var(--bg); color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-      font-size: 13px;
+      font-size: 13.5px;
       overflow: hidden;
     }
     .app { display: flex; flex-direction: column; height: 100vh; }
+
+    /* Topbar */
     .topbar {
-      display: flex; align-items: center; gap: 8px;
+      display: flex; align-items: center; gap: 6px;
       padding: 8px 12px; background: var(--panel);
       border-bottom: 1px solid var(--border); flex-shrink: 0;
       flex-wrap: wrap;
     }
-    select, input[type="text"] {
+    select {
       background: var(--panel-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 6px;
-      padding: 5px 8px; font-size: 12px; outline: none;
+      padding: 5px 8px; font-size: 12px; outline: none; max-width: 230px;
     }
-    select { max-width: 240px; }
     .btn {
       background: var(--panel-2); color: var(--text);
       border: 1px solid var(--border); border-radius: 6px;
-      padding: 5px 10px; font-size: 12px; cursor: pointer;
+      padding: 5px 9px; font-size: 12px; cursor: pointer;
       display: inline-flex; align-items: center; gap: 4px;
-      transition: all 0.15s;
+      transition: all 0.15s; user-select: none;
     }
-    .btn:hover { border-color: var(--accent); }
+    .btn:hover:not(:disabled) { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
     .btn.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
     .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 500; }
-    .btn.primary:disabled { opacity: 0.5; cursor: not-allowed; }
+    .divider { width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
     .status { font-size: 11px; color: var(--muted); margin-left: auto; }
     .status.dirty { color: var(--warn); }
     .status.saved { color: var(--green); }
 
-    .workspace {
-      display: flex; flex: 1; min-height: 0; overflow: hidden;
+    /* Workspace */
+    .workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+
+    /* WYSIWYG Lark-like Doc Canvas */
+    .doc-scroll {
+      flex: 1; min-width: 0; height: 100%; overflow-y: auto;
+      background: var(--bg); padding: 20px 24px 80px;
     }
-    .editor-pane, .preview-pane {
-      flex: 1; min-width: 0; height: 100%; overflow: auto;
+    .doc-canvas {
+      max-width: 820px; margin: 0 auto; min-height: calc(100vh - 140px);
+      background: var(--paper); border: 1px solid var(--border);
+      border-radius: 10px; padding: 28px 34px 60px;
+      outline: none; line-height: 1.75; color: var(--text);
+      caret-color: var(--accent);
     }
-    .editor-pane {
-      border-right: 1px solid var(--border);
-      display: flex; flex-direction: column;
+    .doc-canvas h1 {
+      font-size: 1.65em; font-weight: 700; margin: 0 0 14px;
+      padding-bottom: 10px; border-bottom: 1px solid var(--border);
+      line-height: 1.35;
     }
-    textarea {
-      width: 100%; height: 100%; flex: 1; resize: none;
-      background: var(--bg); color: var(--text);
-      border: none; outline: none; padding: 14px 16px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12.5px; line-height: 1.65;
+    .doc-canvas h2 {
+      font-size: 1.3em; font-weight: 600; margin: 24px 0 10px;
+      color: #c7d7ff; line-height: 1.4;
     }
-    .preview-pane {
-      padding: 16px 20px; line-height: 1.7;
+    .doc-canvas h3 {
+      font-size: 1.1em; font-weight: 600; margin: 18px 0 8px;
+      color: #dbeafe; line-height: 1.45;
     }
-    .preview-pane h1 { font-size: 1.45em; border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-top: 0; }
-    .preview-pane h2 { font-size: 1.22em; margin-top: 20px; color: #c7d7ff; }
-    .preview-pane h3 { font-size: 1.06em; margin-top: 16px; color: #dbeafe; }
-    .preview-pane p { margin: 8px 0; }
-    .preview-pane ul, .preview-pane ol { padding-left: 20px; margin: 6px 0; }
-    .preview-pane blockquote {
-      margin: 10px 0; padding: 8px 12px;
-      border-left: 3px solid var(--accent); background: var(--panel);
+    .doc-canvas h4 { font-size: 1.0em; font-weight: 600; margin: 14px 0 6px; color: #e2e8f0; }
+    .doc-canvas p { margin: 8px 0; min-height: 1.4em; }
+    .doc-canvas ul, .doc-canvas ol { padding-left: 22px; margin: 8px 0; }
+    .doc-canvas li { margin: 4px 0; }
+    .doc-canvas blockquote {
+      margin: 12px 0; padding: 10px 14px;
+      border-left: 3px solid var(--accent); background: rgba(79, 140, 255, 0.08);
       color: #cbd5e1; border-radius: 0 6px 6px 0;
     }
-    .preview-pane code {
+    .doc-canvas code {
       background: var(--panel-2); padding: 1px 5px; border-radius: 4px;
-      font-family: ui-monospace, Menlo, monospace; font-size: 0.92em;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.9em;
+      color: #93c5fd;
     }
-    .preview-pane pre {
-      background: var(--panel); padding: 10px 12px; border-radius: 6px;
-      overflow-x: auto; border: 1px solid var(--border);
+    .doc-canvas pre {
+      background: #0b0d13; padding: 12px 14px; border-radius: 8px;
+      overflow-x: auto; border: 1px solid var(--border); margin: 12px 0;
     }
-    .preview-pane table {
-      width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 12px;
+    .doc-canvas pre code { background: none; padding: 0; color: #e2e8f0; }
+    .doc-canvas table {
+      width: 100%; border-collapse: collapse; margin: 14px 0; font-size: 12.5px;
     }
-    .preview-pane th, .preview-pane td {
-      border: 1px solid var(--border); padding: 6px 8px; text-align: left;
+    .doc-canvas th, .doc-canvas td {
+      border: 1px solid var(--border); padding: 7px 10px; text-align: left;
+      vertical-align: top; min-width: 48px;
     }
-    .preview-pane th { background: var(--panel); font-weight: 600; }
-    .preview-pane hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+    .doc-canvas th { background: var(--panel-2); font-weight: 600; }
+    .doc-canvas td:focus, .doc-canvas th:focus { outline: 1px solid var(--accent); }
+    .doc-canvas hr { border: none; border-top: 1px solid var(--border); margin: 18px 0; }
+    .doc-canvas a { color: #60a5fa; text-decoration: underline; }
 
+    /* Raw Markdown Editor */
+    .raw-pane {
+      flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column;
+      border-right: 1px solid var(--border);
+    }
+    .raw-pane textarea {
+      width: 100%; height: 100%; flex: 1; resize: none;
+      background: var(--bg); color: var(--text);
+      border: none; outline: none; padding: 16px 20px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px; line-height: 1.7;
+    }
+
+    /* Highlighted Comments inside Doc */
+    mark.comment-mark {
+      background: rgba(251, 191, 36, 0.22); color: inherit;
+      border-bottom: 2px solid rgba(251, 191, 36, 0.78);
+      border-radius: 2px; padding: 0 1px; cursor: pointer;
+      transition: background 0.2s;
+    }
+    mark.comment-mark:hover, mark.comment-mark.flash {
+      background: rgba(251, 191, 36, 0.48);
+    }
+
+    /* Floating Lark-style Toolbar */
+    .floating-toolbar {
+      position: fixed; z-index: 9999; display: none;
+      background: #1f2433; border: 1px solid #363f57;
+      border-radius: 8px; padding: 4px; gap: 2px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      align-items: center; transform: translate(-50%, -100%);
+    }
+    .ft-btn {
+      background: transparent; color: var(--text); border: none;
+      border-radius: 5px; padding: 4px 8px; font-size: 12px; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 3px; font-weight: 500;
+    }
+    .ft-btn:hover { background: rgba(255, 255, 255, 0.09); }
+    .ft-btn.comment-cta {
+      background: var(--accent); color: #fff; margin-left: 3px; padding: 4px 10px;
+    }
+    .ft-btn.comment-cta:hover { filter: brightness(1.1); }
+    .ft-sep { width: 1px; height: 14px; background: #363f57; margin: 0 2px; }
+
+    /* Comments Drawer */
     .comments-drawer {
-      width: 270px; flex-shrink: 0; background: var(--panel);
+      width: 280px; flex-shrink: 0; background: var(--panel);
       border-left: 1px solid var(--border); display: flex; flex-direction: column;
       height: 100%;
     }
@@ -116,65 +176,40 @@
     }
     .comment-card {
       background: var(--panel-2); border: 1px solid var(--border);
-      border-radius: 8px; padding: 8px 10px; font-size: 12px;
-      cursor: pointer; transition: border-color 0.15s, box-shadow 0.15s;
+      border-radius: 8px; padding: 9px 10px; font-size: 12px; cursor: pointer;
+      transition: border-color 0.15s;
     }
-    .comment-card:hover { border-color: #3f4a63; }
-    .comment-card.active {
-      border-color: var(--warn);
-      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.35);
-    }
-    .comment-card.resolved { opacity: 0.55; }
+    .comment-card:hover, .comment-card.active { border-color: var(--accent); }
+    .comment-card.resolved { opacity: 0.52; }
     .comment-quote {
-      font-size: 11px; color: var(--muted); border-left: 2px solid var(--accent);
-      padding-left: 6px; margin-bottom: 5px;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-      overflow: hidden; line-height: 1.4;
+      font-size: 11px; color: var(--muted); border-left: 2px solid var(--warn);
+      padding-left: 6px; margin-bottom: 6px; white-space: nowrap;
+      overflow: hidden; text-overflow: ellipsis;
     }
-    .comment-body { line-height: 1.5; word-break: break-word; }
+    .comment-body { line-height: 1.55; word-break: break-word; white-space: pre-wrap; }
     .comment-meta {
       display: flex; justify-content: space-between; align-items: center;
       margin-top: 6px; font-size: 11px; color: var(--muted);
     }
     .comment-actions button {
-      background: none; border: none; color: var(--muted); cursor: pointer; font-size: 11px; padding: 2px 4px;
+      background: none; border: none; color: var(--muted); cursor: pointer;
+      font-size: 11px; padding: 2px 5px; border-radius: 4px;
     }
-    .comment-actions button:hover { color: var(--text); }
+    .comment-actions button:hover { color: var(--text); background: rgba(255,255,255,0.06); }
     .comment-composer {
       padding: 10px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px;
     }
     .comment-composer textarea {
-      height: 62px; border: 1px solid var(--border); border-radius: 6px;
-      padding: 6px 8px; font-family: inherit; font-size: 12px; background: var(--panel-2);
+      height: 66px; border: 1px solid var(--border); border-radius: 6px;
+      padding: 7px 8px; font-family: inherit; font-size: 12px;
+      background: var(--panel-2); color: var(--text); resize: none; outline: none;
     }
+    .comment-composer textarea:focus { border-color: var(--accent); }
     .quote-preview {
-      font-size: 11px; color: var(--accent); background: var(--accent-soft);
-      padding: 4px 6px; border-radius: 4px; display: none;
+      font-size: 11px; color: var(--warn); background: rgba(251, 191, 36, 0.12);
+      border-left: 2px solid var(--warn);
+      padding: 4px 7px; border-radius: 0 4px 4px 0; display: none;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .floating-comment-btn {
-      position: fixed; z-index: 999; display: none;
-      background: var(--accent); color: #fff; border: none;
-      border-radius: 999px; padding: 5px 11px; font-size: 12px; font-weight: 500;
-      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); cursor: pointer;
-      align-items: center; gap: 4px; transform: translate(-50%, -100%);
-      transition: transform 0.1s, opacity 0.1s;
-    }
-    .floating-comment-btn:hover { background: #6aa0ff; }
-    mark.comment-mark {
-      background: rgba(251, 191, 36, 0.22); color: inherit;
-      border-bottom: 1.5px solid rgba(251, 191, 36, 0.75);
-      border-radius: 2px; padding: 0 1px; cursor: pointer;
-      transition: background 0.2s;
-    }
-    mark.comment-mark:hover, mark.comment-mark.flash {
-      background: rgba(251, 191, 36, 0.45);
-    }
-    .sync-active {
-      background: rgba(79, 140, 255, 0.12);
-      border-radius: 4px;
-      outline: 1px solid rgba(79, 140, 255, 0.28);
-      transition: background 0.2s;
     }
     .hidden { display: none !important; }
   </style>
@@ -184,48 +219,65 @@
     <div class="topbar">
       <select id="fileSelect" title="选择 Markdown 文件"></select>
       <button class="btn" id="refreshBtn" title="刷新文件列表与内容">↻</button>
-      <div style="display:flex; gap:4px;">
-        <button class="btn active" data-mode="split">分栏</button>
-        <button class="btn" data-mode="edit">编辑</button>
-        <button class="btn" data-mode="preview">预览</button>
+      <div class="divider"></div>
+      <div style="display:flex; gap:3px;">
+        <button class="btn active" data-mode="doc" title="类飞书所见即所得直接编辑">文档</button>
+        <button class="btn" data-mode="raw" title="Markdown 源码编辑">源码</button>
       </div>
-      <button class="btn" id="toggleCommentsBtn">批注 (<span id="commentCount">0</span>)</button>
-      <button class="btn" id="undoBtn" title="撤销 (⌘Z)" disabled>↶ 撤销</button>
-      <button class="btn" id="redoBtn" title="重做 (⇧⌘Z)" disabled>↷ 重做</button>
-      <button class="btn" id="revertBtn" title="恢复到打开时的版本" disabled>↩ 恢复初版</button>
-      <button class="btn primary" id="saveBtn" disabled>保存 (⌘S)</button>
+      <div class="divider"></div>
+      <button class="btn" id="undoBtn" disabled title="撤销 (⌘Z)">↶</button>
+      <button class="btn" id="redoBtn" disabled title="重做 (⌘⇧Z)">↷</button>
+      <button class="btn" id="revertBtn" disabled title="恢复打开时的初版">恢复初版</button>
+      <button class="btn active" id="toggleCommentsBtn">批注 (<span id="commentCount">0</span>)</button>
+      <button class="btn primary" id="saveBtn" disabled>保存</button>
       <span class="status" id="statusText">就绪</span>
     </div>
 
     <div class="workspace">
-      <div class="editor-pane" id="editorPane">
-        <textarea id="editor" spellcheck="false" placeholder="正在加载文档..."></textarea>
+      <div class="doc-scroll" id="docScroll">
+        <div class="doc-canvas" id="docCanvas" contenteditable="true" spellcheck="false"></div>
       </div>
-      <div class="preview-pane" id="previewPane"></div>
+      <div class="raw-pane hidden" id="rawPane">
+        <textarea id="rawEditor" spellcheck="false" placeholder="正在加载文档..."></textarea>
+      </div>
       <div class="comments-drawer" id="commentsDrawer">
         <div class="comments-header">
-          <span>划词批注</span>
-          <button class="btn" id="copyCommentsBtn" title="复制所有未解决批注" style="font-size:11px; padding:2px 7px;">📋 复制批注</button>
+          <span>评论与批注</span>
+          <button class="btn" id="copyCommentsBtn" title="复制所有未解决批注" style="font-size:11px; padding:2px 7px;">📋 复制</button>
         </div>
         <div class="comments-list" id="commentsList"></div>
         <div class="comment-composer">
           <div class="quote-preview" id="quotePreview"></div>
-          <textarea id="commentInput" placeholder="输入批注或修改要求（⌘/Ctrl+Enter 提交）..."></textarea>
+          <textarea id="commentInput" placeholder="划选正文点「💬 批注」，或直接留全局评论（⌘+Enter 提交）..."></textarea>
           <div style="display:flex; justify-content:space-between; align-items:center;">
             <button class="btn" id="clearQuoteBtn" style="font-size:11px; padding:3px 6px; display:none;">清除引用</button>
-            <button class="btn primary" id="addCommentBtn" style="margin-left:auto;">添加批注</button>
+            <button class="btn primary" id="addCommentBtn" style="margin-left:auto;">发送批注</button>
           </div>
         </div>
       </div>
     </div>
-    <button class="floating-comment-btn" id="floatingCommentBtn">💬 添加批注</button>
+
+    <!-- Floating Lark-style Toolbar -->
+    <div class="floating-toolbar" id="floatingToolbar">
+      <button class="ft-btn" data-cmd="bold" title="加粗 (⌘B)"><b>B</b></button>
+      <button class="ft-btn" data-cmd="italic" title="斜体 (⌘I)"><i>I</i></button>
+      <button class="ft-btn" data-cmd="code" title="行内代码"><code>`</code></button>
+      <div class="ft-sep"></div>
+      <button class="ft-btn" data-block="H2" title="二级标题">H2</button>
+      <button class="ft-btn" data-block="H3" title="三级标题">H3</button>
+      <button class="ft-btn" data-block="P" title="正文">T</button>
+      <button class="ft-btn" data-cmd="insertUnorderedList" title="无序列表">•</button>
+      <div class="ft-sep"></div>
+      <button class="ft-btn comment-cta" id="ftCommentBtn">💬 批注</button>
+    </div>
   </div>
 
   <script>
     const fileSelect = document.getElementById('fileSelect');
-    const editor = document.getElementById('editor');
-    const editorPane = document.getElementById('editorPane');
-    const previewPane = document.getElementById('previewPane');
+    const docScroll = document.getElementById('docScroll');
+    const docCanvas = document.getElementById('docCanvas');
+    const rawPane = document.getElementById('rawPane');
+    const rawEditor = document.getElementById('rawEditor');
     const commentsDrawer = document.getElementById('commentsDrawer');
     const commentsList = document.getElementById('commentsList');
     const commentCount = document.getElementById('commentCount');
@@ -237,17 +289,19 @@
     const quotePreview = document.getElementById('quotePreview');
     const clearQuoteBtn = document.getElementById('clearQuoteBtn');
     const commentInput = document.getElementById('commentInput');
-    const floatingCommentBtn = document.getElementById('floatingCommentBtn');
+    const floatingToolbar = document.getElementById('floatingToolbar');
+    const ftCommentBtn = document.getElementById('ftCommentBtn');
     const copyCommentsBtn = document.getElementById('copyCommentsBtn');
 
     let currentPath = '';
-    let initialContent = '';
-    let lastSavedContent = '';
+    let initialMarkdown = '';
+    let currentMarkdown = '';
+    let lastSavedMarkdown = '';
     let comments = [];
     let selectedQuote = '';
     let pendingQuote = '';
     let activeCommentIdx = -1;
-    let viewMode = 'split';
+    let viewMode = 'doc';
     let showComments = true;
     let historyStack = [];
     let historyIndex = -1;
@@ -259,7 +313,6 @@
       const f = window.sidecar?.fetch ? window.sidecar.fetch.bind(window.sidecar) : fetch;
       return f(path, opts);
     };
-
     const getConvId = () => window.sidecar?.conversationId || new URLSearchParams(location.search).get('conversationId') || '';
 
     function setStatus(msg, cls = '') {
@@ -268,71 +321,196 @@
     }
 
     function escapeHtml(s) {
-      return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
+    // ---------- Markdown -> HTML ----------
     function renderInline(s) {
       let out = escapeHtml(s);
       out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
       out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
       out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-      out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" style="color:#60a5fa;">$1</a>');
+      out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
       return out;
     }
 
-    function renderMarkdown(md) {
-      const lines = md.split('\n');
+    function markdownToHtml(md) {
+      const lines = md.replace(/\r\n/g, '\n').split('\n');
       let html = '';
-      let inCode = false, inTable = false, inList = false;
-      const closeList = () => { if (inList) { html += '</ul>'; inList = false; } };
+      let inCode = false, inTable = false, inUl = false, inOl = false;
+      const closeLists = () => {
+        if (inUl) { html += '</ul>'; inUl = false; }
+        if (inOl) { html += '</ol>'; inOl = false; }
+      };
       const closeTable = () => { if (inTable) { html += '</tbody></table>'; inTable = false; } };
 
       for (let i = 0; i < lines.length; i++) {
         const line = lines[i];
         if (line.trim().startsWith('```')) {
-          closeList(); closeTable();
-          if (!inCode) { html += `<pre data-line="${i}"><code>`; inCode = true; }
+          closeLists(); closeTable();
+          if (!inCode) { html += '<pre><code>'; inCode = true; }
           else { html += '</code></pre>'; inCode = false; }
           continue;
         }
         if (inCode) { html += escapeHtml(line) + '\n'; continue; }
-        if (/^\s*---+\s*$/.test(line)) { closeList(); closeTable(); html += `<hr data-line="${i}"/>`; continue; }
+        if (/^\s*---+\s*$/.test(line)) { closeLists(); closeTable(); html += '<hr/>'; continue; }
+
         if (/^\|.*\|$/.test(line.trim())) {
-          closeList();
+          closeLists();
           const cells = line.trim().slice(1, -1).split('|').map(c => c.trim());
           if (!inTable) {
             const next = (lines[i + 1] || '').trim();
             if (/^\|[\s:|-]+\|$/.test(next)) {
-              html += `<table><thead><tr data-line="${i}">` + cells.map(c => `<th>${renderInline(c)}</th>`).join('') + '</tr></thead><tbody>';
+              html += '<table><thead><tr>' + cells.map(c => `<th>${renderInline(c)}</th>`).join('') + '</tr></thead><tbody>';
               inTable = true; i++; continue;
             }
           } else {
-            html += `<tr data-line="${i}">` + cells.map(c => `<td>${renderInline(c)}</td>`).join('') + '</tr>';
+            html += '<tr>' + cells.map(c => `<td>${renderInline(c)}</td>`).join('') + '</tr>';
             continue;
           }
         } else { closeTable(); }
 
         const hm = /^(#{1,6})\s+(.*)$/.exec(line);
-        if (hm) { closeList(); html += `<h${hm[1].length} data-line="${i}">${renderInline(hm[2])}</h${hm[1].length}>`; continue; }
-        if (line.startsWith('>')) { closeList(); html += `<blockquote data-line="${i}">${renderInline(line.replace(/^>\s?/, ''))}</blockquote>`; continue; }
-        const lm = /^\s*[-*]\s+(.*)$/.exec(line);
-        if (lm) {
-          if (!inList) { html += '<ul>'; inList = true; }
-          html += `<li data-line="${i}">${renderInline(lm[1])}</li>`; continue;
-        } else { closeList(); }
-        if (line.trim() === '') { html += '<div style="height:6px;"></div>'; continue; }
-        html += `<p data-line="${i}">${renderInline(line)}</p>`;
+        if (hm) { closeLists(); html += `<h${hm[1].length}>${renderInline(hm[2])}</h${hm[1].length}>`; continue; }
+
+        if (line.startsWith('>')) {
+          closeLists();
+          html += `<blockquote>${renderInline(line.replace(/^>\s?/, ''))}</blockquote>`;
+          continue;
+        }
+
+        const ulm = /^\s*[-*]\s+(.*)$/.exec(line);
+        if (ulm) {
+          if (inOl) { html += '</ol>'; inOl = false; }
+          if (!inUl) { html += '<ul>'; inUl = true; }
+          html += `<li>${renderInline(ulm[1])}</li>`;
+          continue;
+        }
+        const olm = /^\s*\d+\.\s+(.*)$/.exec(line);
+        if (olm) {
+          if (inUl) { html += '</ul>'; inUl = false; }
+          if (!inOl) { html += '<ol>'; inOl = true; }
+          html += `<li>${renderInline(olm[1])}</li>`;
+          continue;
+        }
+        closeLists();
+
+        if (line.trim() === '') continue;
+        html += `<p>${renderInline(line)}</p>`;
       }
-      closeList(); closeTable();
+      closeLists(); closeTable();
       if (inCode) html += '</code></pre>';
-      return html;
+      return html || '<p><br/></p>';
     }
 
-    function applyPreviewHighlights() {
+    // ---------- HTML -> Markdown (cleanly strips comment <mark>) ----------
+    function inlineToMd(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return node.nodeValue.replace(/\u00A0/g, ' ');
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return '';
+      const tag = node.tagName.toLowerCase();
+      if (tag === 'br') return '';
+      const inner = [...node.childNodes].map(inlineToMd).join('');
+      if (tag === 'mark') return inner; // strip comment highlights cleanly
+      if (tag === 'strong' || tag === 'b') return inner.trim() ? `**${inner}**` : inner;
+      if (tag === 'em' || tag === 'i') return inner.trim() ? `*${inner}*` : inner;
+      if (tag === 'code') return inner ? '`' + inner + '`' : '';
+      if (tag === 'a') {
+        const href = node.getAttribute('href') || '';
+        return href ? `[${inner}](${href})` : inner;
+      }
+      return inner;
+    }
+
+    function tableToMd(tableEl) {
+      const rows = [...tableEl.querySelectorAll('tr')];
+      if (!rows.length) return '';
+      const lines = [];
+      rows.forEach((tr, rIdx) => {
+        const cells = [...tr.children].map(cell => inlineToMd(cell).replace(/\|/g, '\\|').replace(/\n+/g, ' ').trim());
+        lines.push('| ' + cells.join(' | ') + ' |');
+        if (rIdx === 0) {
+          lines.push('| ' + cells.map(() => '---').join(' | ') + ' |');
+        }
+      });
+      return lines.join('\n');
+    }
+
+    function listToMd(listEl, ordered, indent = 0) {
+      const pad = '  '.repeat(indent);
+      let idx = 1;
+      const lines = [];
+      for (const child of listEl.children) {
+        if (child.tagName.toLowerCase() !== 'li') continue;
+        let textParts = [];
+        let subLists = [];
+        for (const n of child.childNodes) {
+          if (n.nodeType === Node.ELEMENT_NODE && (n.tagName === 'UL' || n.tagName === 'OL')) {
+            subLists.push(listToMd(n, n.tagName === 'OL', indent + 1));
+          } else {
+            textParts.push(inlineToMd(n));
+          }
+        }
+        const prefix = ordered ? `${idx++}. ` : '- ';
+        lines.push(pad + prefix + textParts.join('').trim());
+        subLists.forEach(s => { if (s) lines.push(s); });
+      }
+      return lines.join('\n');
+    }
+
+    function htmlToMarkdown(rootEl) {
+      const blocks = [];
+      for (const node of rootEl.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const t = node.nodeValue.trim();
+          if (t) blocks.push(t);
+          continue;
+        }
+        if (node.nodeType !== Node.ELEMENT_NODE) continue;
+        const tag = node.tagName.toLowerCase();
+        if (/^h[1-6]$/.test(tag)) {
+          const lv = Number(tag[1]);
+          const text = inlineToMd(node).trim();
+          if (text) blocks.push('#'.repeat(lv) + ' ' + text);
+        } else if (tag === 'hr') {
+          blocks.push('---');
+        } else if (tag === 'pre') {
+          const code = node.textContent.replace(/\n$/, '');
+          blocks.push('```\n' + code + '\n```');
+        } else if (tag === 'blockquote') {
+          const text = inlineToMd(node).trim();
+          if (text) blocks.push(text.split('\n').map(l => '> ' + l).join('\n'));
+        } else if (tag === 'ul') {
+          const s = listToMd(node, false);
+          if (s) blocks.push(s);
+        } else if (tag === 'ol') {
+          const s = listToMd(node, true);
+          if (s) blocks.push(s);
+        } else if (tag === 'table') {
+          const s = tableToMd(node);
+          if (s) blocks.push(s);
+        } else {
+          const text = inlineToMd(node).trim();
+          if (text) blocks.push(text);
+        }
+      }
+      return blocks.join('\n\n') + '\n';
+    }
+
+    // ---------- Comment Highlights inside Doc Canvas ----------
+    function applyDocHighlights() {
+      // Unwrap existing marks first
+      docCanvas.querySelectorAll('mark.comment-mark').forEach(m => {
+        const parent = m.parentNode;
+        while (m.firstChild) parent.insertBefore(m.firstChild, m);
+        parent.removeChild(m);
+        parent.normalize();
+      });
+
       const openTargets = comments
         .map((c, idx) => ({ idx, quote: (c.quote || '').trim(), resolved: !!c.resolved }))
         .filter(item => !item.resolved && item.quote.length >= 2);
-      if (!openTargets.length) return;
 
       for (const item of openTargets) {
         const candidates = [item.quote];
@@ -340,7 +518,7 @@
         let matched = false;
         for (const needle of candidates) {
           if (matched) break;
-          const walker = document.createTreeWalker(previewPane, NodeFilter.SHOW_TEXT);
+          const walker = document.createTreeWalker(docCanvas, NodeFilter.SHOW_TEXT);
           let node;
           while ((node = walker.nextNode())) {
             if (node.parentElement?.closest('mark.comment-mark, pre, code')) continue;
@@ -352,25 +530,122 @@
             const mark = document.createElement('mark');
             mark.className = 'comment-mark';
             mark.dataset.cidx = String(item.idx);
-            mark.title = '点击查看对应批注';
-            range.surroundContents(mark);
-            matched = true;
-            break;
+            mark.title = '点击查看批注';
+            try {
+              range.surroundContents(mark);
+              matched = true;
+              break;
+            } catch {}
           }
         }
       }
     }
 
-    function updatePreview() {
-      previewPane.innerHTML = renderMarkdown(editor.value);
-      applyPreviewHighlights();
+    function renderDocFromMarkdown(md) {
+      docCanvas.innerHTML = markdownToHtml(md);
+      applyDocHighlights();
     }
 
-    function setMode(mode) {
-      viewMode = mode;
-      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
-      editorPane.classList.toggle('hidden', mode === 'preview');
-      previewPane.classList.toggle('hidden', mode === 'edit');
+    // ---------- History & Auto-save ----------
+    function updateHistoryButtons() {
+      undoBtn.disabled = historyIndex <= 0;
+      redoBtn.disabled = historyIndex >= historyStack.length - 1;
+      revertBtn.disabled = !currentPath || currentMarkdown === initialMarkdown;
+    }
+
+    function pushHistory(md) {
+      if (historyIndex >= 0 && historyStack[historyIndex] === md) return;
+      historyStack = historyStack.slice(0, historyIndex + 1);
+      historyStack.push(md);
+      if (historyStack.length > 80) historyStack.shift();
+      historyIndex = historyStack.length - 1;
+      updateHistoryButtons();
+    }
+
+    function applyHistoryState(md) {
+      currentMarkdown = md;
+      rawEditor.value = md;
+      renderDocFromMarkdown(md);
+      updateHistoryButtons();
+      scheduleAutoSave(400);
+    }
+
+    function undoDoc() {
+      if (historyIndex <= 0) return;
+      historyIndex--;
+      applyHistoryState(historyStack[historyIndex]);
+    }
+
+    function redoDoc() {
+      if (historyIndex >= historyStack.length - 1) return;
+      historyIndex++;
+      applyHistoryState(historyStack[historyIndex]);
+    }
+
+    function revertToInitial() {
+      if (!currentPath || currentMarkdown === initialMarkdown) return;
+      pushHistory(initialMarkdown);
+      applyHistoryState(initialMarkdown);
+      setStatus('已恢复初版并自动保存...', 'dirty');
+    }
+
+    function scheduleAutoSave(delay = 600) {
+      const dirty = currentMarkdown !== lastSavedMarkdown;
+      saveBtn.disabled = !dirty;
+      if (!dirty) return;
+      setStatus('已修改，自动保存中...', 'dirty');
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(() => {
+        autoSaveTimer = null;
+        saveDoc(true);
+      }, delay);
+    }
+
+    async function saveDoc(isAuto = false) {
+      if (!currentPath || isSaving) return;
+      if (viewMode === 'doc') currentMarkdown = htmlToMarkdown(docCanvas);
+      else currentMarkdown = rawEditor.value;
+
+      const toSave = currentMarkdown;
+      if (toSave === lastSavedMarkdown) {
+        saveBtn.disabled = true;
+        return;
+      }
+      isSaving = true;
+      try {
+        setStatus(isAuto ? '自动保存中...' : '保存中...');
+        const res = await apiFetch('/api/doc/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: currentPath, content: toSave })
+        });
+        if (res.ok) {
+          lastSavedMarkdown = toSave;
+          const stillDirty = currentMarkdown !== lastSavedMarkdown;
+          saveBtn.disabled = !stillDirty;
+          setStatus((isAuto ? '已自动保存 ' : '已保存 ') + new Date().toLocaleTimeString(), stillDirty ? 'dirty' : 'saved');
+          if (stillDirty) scheduleAutoSave(400);
+        } else {
+          setStatus('保存失败: ' + res.status, 'dirty');
+        }
+      } catch (err) {
+        setStatus('保存异常: ' + err.message, 'dirty');
+      } finally {
+        isSaving = false;
+      }
+    }
+
+    // ---------- Comments ----------
+    function setComposerQuote(q) {
+      selectedQuote = q;
+      if (q) {
+        quotePreview.textContent = '引用：' + q;
+        quotePreview.style.display = 'block';
+        clearQuoteBtn.style.display = 'inline-flex';
+      } else {
+        quotePreview.style.display = 'none';
+        clearQuoteBtn.style.display = 'none';
+      }
     }
 
     function focusCommentCard(idx) {
@@ -378,6 +653,7 @@
       if (!showComments) {
         showComments = true;
         commentsDrawer.classList.remove('hidden');
+        document.getElementById('toggleCommentsBtn').classList.add('active');
       }
       document.querySelectorAll('.comment-card').forEach(el => {
         el.classList.toggle('active', Number(el.dataset.idx) === idx);
@@ -388,21 +664,11 @@
 
     function jumpToQuote(idx) {
       focusCommentCard(idx);
-      const quote = (comments[idx]?.quote || '').trim();
-      if (!quote) return;
-      if (viewMode !== 'edit') {
-        const mark = previewPane.querySelector(`mark.comment-mark[data-cidx="${idx}"]`);
-        if (mark) {
-          mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          mark.classList.add('flash');
-          setTimeout(() => mark.classList.remove('flash'), 1200);
-          return;
-        }
-      }
-      const pos = editor.value.indexOf(quote.slice(0, 24));
-      if (pos !== -1 && viewMode !== 'preview') {
-        editor.focus();
-        editor.setSelectionRange(pos, pos + Math.min(quote.length, 40));
+      const mark = docCanvas.querySelector(`mark.comment-mark[data-cidx="${idx}"]`);
+      if (mark && viewMode === 'doc') {
+        mark.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        mark.classList.add('flash');
+        setTimeout(() => mark.classList.remove('flash'), 1200);
       }
     }
 
@@ -411,7 +677,7 @@
       commentCount.textContent = openCount;
       commentsList.innerHTML = '';
       if (!comments.length) {
-        commentsList.innerHTML = '<div style="color:var(--muted); font-size:12px; text-align:center; margin-top:20px;">暂无批注。在正文划选文本后点击悬浮的「💬 添加批注」即可留评。</div>';
+        commentsList.innerHTML = '<div style="color:var(--muted); font-size:12px; text-align:center; margin-top:24px; line-height:1.6;">暂无批注<br/>在正文直接划选文字<br/>点击弹出的「💬 批注」即可</div>';
         return;
       }
       comments.forEach((c, idx) => {
@@ -446,16 +712,179 @@
       }
     }
 
+    async function submitComment() {
+      const text = commentInput.value.trim();
+      if (!text) return;
+      comments.unshift({
+        quote: selectedQuote,
+        text,
+        resolved: false,
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      activeCommentIdx = 0;
+      commentInput.value = '';
+      setComposerQuote('');
+      renderComments();
+      if (viewMode === 'doc') applyDocHighlights();
+      await persistComments();
+    }
+
+    // ---------- Floating Toolbar ----------
+    function hideToolbar() {
+      floatingToolbar.style.display = 'none';
+      pendingQuote = '';
+    }
+
+    function showToolbarForSelection(e) {
+      if (viewMode === 'raw') {
+        const txt = rawEditor.value.slice(rawEditor.selectionStart, rawEditor.selectionEnd).trim();
+        if (txt && e) {
+          pendingQuote = txt.slice(0, 240);
+          const x = Math.max(120, Math.min(window.innerWidth - 120, e.clientX));
+          const y = Math.max(52, e.clientY - 10);
+          floatingToolbar.style.left = x + 'px';
+          floatingToolbar.style.top = y + 'px';
+          floatingToolbar.style.display = 'inline-flex';
+          return;
+        }
+        hideToolbar();
+        return;
+      }
+
+      const sel = window.getSelection();
+      const txt = (sel?.toString() || '').trim();
+      if (!txt || !sel.rangeCount || !docCanvas.contains(sel.anchorNode)) {
+        hideToolbar();
+        return;
+      }
+      pendingQuote = txt.slice(0, 240);
+      const rect = sel.getRangeAt(0).getBoundingClientRect();
+      const cx = (rect.width > 0 ? rect.left + rect.width / 2 : (e?.clientX || 200));
+      const cy = (rect.height > 0 ? rect.top : (e?.clientY || 100));
+      const x = Math.max(140, Math.min(window.innerWidth - 140, cx));
+      const y = Math.max(52, cy - 8);
+      floatingToolbar.style.left = x + 'px';
+      floatingToolbar.style.top = y + 'px';
+      floatingToolbar.style.display = 'inline-flex';
+    }
+
+    floatingToolbar.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    });
+
+    floatingToolbar.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.id === 'ftCommentBtn') {
+        if (!pendingQuote) return;
+        setComposerQuote(pendingQuote);
+        hideToolbar();
+        if (!showComments) {
+          showComments = true;
+          commentsDrawer.classList.remove('hidden');
+          document.getElementById('toggleCommentsBtn').classList.add('active');
+        }
+        commentInput.focus();
+        return;
+      }
+      if (viewMode !== 'doc') return;
+      const cmd = btn.dataset.cmd;
+      const block = btn.dataset.block;
+      if (cmd === 'code') {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount) {
+          document.execCommand('insertHTML', false, `<code>${escapeHtml(sel.toString())}</code>`);
+        }
+      } else if (cmd) {
+        document.execCommand(cmd, false, null);
+      } else if (block) {
+        document.execCommand('formatBlock', false, block);
+      }
+      onDocCanvasChanged();
+      hideToolbar();
+    });
+
+    // ---------- Doc Canvas Editing & Markdown Shortcuts ----------
+    function onDocCanvasChanged() {
+      currentMarkdown = htmlToMarkdown(docCanvas);
+      rawEditor.value = currentMarkdown;
+      if (historyTimer) clearTimeout(historyTimer);
+      historyTimer = setTimeout(() => {
+        historyTimer = null;
+        pushHistory(currentMarkdown);
+      }, 450);
+      updateHistoryButtons();
+      scheduleAutoSave(600);
+    }
+
+    docCanvas.addEventListener('input', () => {
+      // Quick Lark-style markdown triggers on space: # / ## / ### / - / >
+      const sel = window.getSelection();
+      if (sel && sel.isCollapsed && sel.anchorNode && sel.anchorNode.nodeType === Node.TEXT_NODE) {
+        const text = sel.anchorNode.nodeValue;
+        const blockEl = sel.anchorNode.parentElement?.closest('p, div');
+        if (blockEl && docCanvas.contains(blockEl) && blockEl !== docCanvas) {
+          const m = /^(#{1,3}|[-*]|>)\s$/.exec(text);
+          if (m) {
+            sel.anchorNode.nodeValue = '';
+            if (m[1] === '#') document.execCommand('formatBlock', false, 'H1');
+            else if (m[1] === '##') document.execCommand('formatBlock', false, 'H2');
+            else if (m[1] === '###') document.execCommand('formatBlock', false, 'H3');
+            else if (m[1] === '>') document.execCommand('formatBlock', false, 'BLOCKQUOTE');
+            else if (m[1] === '-' || m[1] === '*') document.execCommand('insertUnorderedList', false, null);
+          }
+        }
+      }
+      onDocCanvasChanged();
+    });
+
+    docCanvas.addEventListener('mouseup', (e) => setTimeout(() => showToolbarForSelection(e), 0));
+    docCanvas.addEventListener('click', (e) => {
+      const mark = e.target.closest('mark.comment-mark');
+      if (mark && !(window.getSelection()?.toString() || '').trim()) {
+        hideToolbar();
+        focusCommentCard(Number(mark.dataset.cidx));
+      }
+    });
+
+    rawEditor.addEventListener('input', () => {
+      currentMarkdown = rawEditor.value;
+      if (historyTimer) clearTimeout(historyTimer);
+      historyTimer = setTimeout(() => {
+        historyTimer = null;
+        pushHistory(currentMarkdown);
+      }, 450);
+      updateHistoryButtons();
+      scheduleAutoSave(600);
+    });
+    rawEditor.addEventListener('mouseup', (e) => setTimeout(() => showToolbarForSelection(e), 0));
+
+    // ---------- Mode Switching ----------
+    function setMode(mode) {
+      if (mode === viewMode) return;
+      if (viewMode === 'doc') {
+        currentMarkdown = htmlToMarkdown(docCanvas);
+        rawEditor.value = currentMarkdown;
+      } else {
+        currentMarkdown = rawEditor.value;
+        renderDocFromMarkdown(currentMarkdown);
+      }
+      viewMode = mode;
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+      docScroll.classList.toggle('hidden', mode !== 'doc');
+      rawPane.classList.toggle('hidden', mode !== 'raw');
+      hideToolbar();
+    }
+
+    // ---------- File Loading ----------
     async function loadFiles(keepPath = true) {
       try {
         setStatus('加载文件列表...');
         const conv = getConvId();
         const url = conv ? ('/api/files?conversationId=' + encodeURIComponent(conv)) : '/api/files';
         const res = await apiFetch(url, { method: 'GET' });
-        if (!res.ok) {
-          setStatus('列表加载失败: ' + res.status, 'dirty');
-          return;
-        }
+        if (!res.ok) { setStatus('列表加载失败: ' + res.status, 'dirty'); return; }
         const data = await res.json();
         const prev = keepPath ? currentPath : '';
         fileSelect.innerHTML = '';
@@ -470,86 +899,12 @@
           fileSelect.value = target;
           await loadDoc(target);
         } else {
-          editor.value = '';
-          editor.placeholder = '当前会话暂无 .md 文件';
-          setStatus('当前会话暂无 .md 文件');
+          docCanvas.innerHTML = '<p style="color:var(--muted);">当前会话暂无 .md 文件</p>';
+          setStatus('暂无文件');
         }
       } catch (err) {
-        editor.placeholder = '加载出错：' + err.message;
         setStatus('加载出错: ' + err.message, 'dirty');
       }
-    }
-
-    function updateHistoryButtons() {
-      undoBtn.disabled = historyIndex <= 0 && editor.value === (historyStack[0] ?? editor.value);
-      redoBtn.disabled = historyIndex >= historyStack.length - 1;
-      revertBtn.disabled = !currentPath || editor.value === initialContent;
-    }
-
-    function pushHistory(content) {
-      if (historyIndex >= 0 && historyStack[historyIndex] === content) {
-        updateHistoryButtons();
-        return;
-      }
-      historyStack = historyStack.slice(0, historyIndex + 1);
-      historyStack.push(content);
-      if (historyStack.length > 100) {
-        historyStack.shift();
-      }
-      historyIndex = historyStack.length - 1;
-      updateHistoryButtons();
-    }
-
-    function flushPendingHistory() {
-      if (historyTimer) {
-        clearTimeout(historyTimer);
-        historyTimer = null;
-      }
-      pushHistory(editor.value);
-    }
-
-    function applyHistoryState(content) {
-      editor.value = content;
-      updatePreview();
-      updateHistoryButtons();
-      scheduleAutoSave(250);
-    }
-
-    function undoDoc() {
-      if (historyTimer) {
-        flushPendingHistory();
-      } else if (historyIndex >= 0 && editor.value !== historyStack[historyIndex]) {
-        pushHistory(editor.value);
-      }
-      if (historyIndex <= 0) return;
-      historyIndex--;
-      applyHistoryState(historyStack[historyIndex]);
-    }
-
-    function redoDoc() {
-      if (historyIndex >= historyStack.length - 1) return;
-      historyIndex++;
-      applyHistoryState(historyStack[historyIndex]);
-    }
-
-    function revertToInitial() {
-      if (!currentPath || editor.value === initialContent) return;
-      flushPendingHistory();
-      pushHistory(initialContent);
-      applyHistoryState(initialContent);
-      setStatus('已恢复初版并自动保存...', 'dirty');
-    }
-
-    function scheduleAutoSave(delay = 600) {
-      const dirty = editor.value !== lastSavedContent;
-      saveBtn.disabled = !dirty;
-      if (!dirty) return;
-      setStatus('有未保存修改，即将自动保存...', 'dirty');
-      if (autoSaveTimer) clearTimeout(autoSaveTimer);
-      autoSaveTimer = setTimeout(() => {
-        autoSaveTimer = null;
-        saveDoc(true);
-      }, delay);
     }
 
     async function loadDoc(path) {
@@ -557,300 +912,47 @@
         if (autoSaveTimer) {
           clearTimeout(autoSaveTimer);
           autoSaveTimer = null;
-          if (currentPath && editor.value !== lastSavedContent) await saveDoc(true);
+          if (currentPath && currentMarkdown !== lastSavedMarkdown) await saveDoc(true);
         }
-        setStatus('正在加载文档...');
+        setStatus('加载文档...');
         const res = await apiFetch('/api/doc?path=' + encodeURIComponent(path), { method: 'GET' });
         if (!res.ok) { setStatus('加载失败: ' + res.status, 'dirty'); return; }
         const data = await res.json();
         currentPath = data.path;
-        initialContent = data.content;
-        editor.value = data.content;
-        lastSavedContent = data.content;
+        initialMarkdown = data.content;
+        currentMarkdown = data.content;
+        lastSavedMarkdown = data.content;
+        rawEditor.value = data.content;
         historyStack = [data.content];
         historyIndex = 0;
         comments = data.comments || [];
         saveBtn.disabled = true;
         updateHistoryButtons();
-        updatePreview();
+        renderDocFromMarkdown(data.content);
         renderComments();
         setStatus('已加载 ' + data.name, 'saved');
       } catch (err) {
-        setStatus('文档读取异常: ' + err.message, 'dirty');
+        setStatus('读取异常: ' + err.message, 'dirty');
       }
     }
 
-    async function saveDoc(isAuto = false) {
-      if (!currentPath || isSaving) return;
-      const contentToSave = editor.value;
-      if (contentToSave === lastSavedContent) {
-        saveBtn.disabled = true;
-        return;
-      }
-      isSaving = true;
-      try {
-        setStatus(isAuto ? '自动保存中...' : '保存中...');
-        const res = await apiFetch('/api/doc/save', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: currentPath, content: contentToSave })
-        });
-        if (res.ok) {
-          lastSavedContent = contentToSave;
-          const stillDirty = editor.value !== lastSavedContent;
-          saveBtn.disabled = !stillDirty;
-          setStatus((isAuto ? '已自动保存 ' : '已保存 ') + new Date().toLocaleTimeString(), stillDirty ? 'dirty' : 'saved');
-          if (stillDirty) scheduleAutoSave(400);
-        } else {
-          setStatus('保存失败: ' + res.status, 'dirty');
-        }
-      } catch (err) {
-        setStatus('保存异常: ' + err.message, 'dirty');
-      } finally {
-        isSaving = false;
-      }
-    }
-
-    function hideFloatingBtn() {
-      floatingCommentBtn.style.display = 'none';
-      pendingQuote = '';
-    }
-
-    function setComposerQuote(q) {
-      selectedQuote = q;
-      if (q) {
-        quotePreview.textContent = '引用：' + q;
-        quotePreview.style.display = 'block';
-        clearQuoteBtn.style.display = 'inline-flex';
-      } else {
-        quotePreview.style.display = 'none';
-        clearQuoteBtn.style.display = 'none';
-      }
-    }
-
-    function showFloatingBtnAt(x, y, text) {
-      pendingQuote = text.slice(0, 240);
-      const clampedX = Math.max(60, Math.min(window.innerWidth - 60, x));
-      const clampedY = Math.max(44, y - 8);
-      floatingCommentBtn.style.left = clampedX + 'px';
-      floatingCommentBtn.style.top = clampedY + 'px';
-      floatingCommentBtn.style.display = 'inline-flex';
-    }
-
-    function captureSelection(srcEl, mouseEvent) {
-      let text = '';
-      if (srcEl === editor) {
-        text = editor.value.slice(editor.selectionStart, editor.selectionEnd).trim();
-        if (text && mouseEvent) {
-          showFloatingBtnAt(mouseEvent.clientX, mouseEvent.clientY, text);
-          return;
-        }
-      } else {
-        const sel = window.getSelection();
-        text = (sel?.toString() || '').trim();
-        if (text && sel.rangeCount > 0) {
-          const rect = sel.getRangeAt(0).getBoundingClientRect();
-          if (rect.width > 0 || rect.height > 0) {
-            showFloatingBtnAt(rect.left + rect.width / 2, rect.top, text);
-            return;
-          }
-          if (mouseEvent) {
-            showFloatingBtnAt(mouseEvent.clientX, mouseEvent.clientY, text);
-            return;
-          }
-        }
-      }
-      hideFloatingBtn();
-    }
-
-    async function submitComment() {
-      const text = commentInput.value.trim();
-      if (!text) return;
-      comments.unshift({
-        quote: selectedQuote,
-        text,
-        resolved: false,
-        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      });
-      activeCommentIdx = 0;
-      commentInput.value = '';
-      setComposerQuote('');
-      updatePreview();
-      renderComments();
-      await persistComments();
-    }
-
-    editor.addEventListener('input', () => {
-      updatePreview();
-      if (historyTimer) clearTimeout(historyTimer);
-      historyTimer = setTimeout(() => {
-        historyTimer = null;
-        pushHistory(editor.value);
-      }, 400);
-      updateHistoryButtons();
-      scheduleAutoSave(600);
-    });
-    editor.addEventListener('blur', () => {
-      flushPendingHistory();
-      if (autoSaveTimer) {
-        clearTimeout(autoSaveTimer);
-        autoSaveTimer = null;
-      }
-      if (editor.value !== lastSavedContent) saveDoc(true);
-    });
-    // ---------- 双向同步滚动与定位 ----------
-    let syncScrollLock = null;
-    let syncScrollTimer = null;
-
-    function syncScroll(fromEl, toEl, lockName) {
-      if (viewMode !== 'split') return;
-      if (syncScrollLock && syncScrollLock !== lockName) return;
-      syncScrollLock = lockName;
-      const fromMax = fromEl.scrollHeight - fromEl.clientHeight;
-      const toMax = toEl.scrollHeight - toEl.clientHeight;
-      if (fromMax > 0 && toMax > 0) {
-        toEl.scrollTop = (fromEl.scrollTop / fromMax) * toMax;
-      }
-      if (syncScrollTimer) clearTimeout(syncScrollTimer);
-      syncScrollTimer = setTimeout(() => { syncScrollLock = null; }, 80);
-    }
-
-    editor.addEventListener('scroll', () => syncScroll(editor, previewPane, 'editor'));
-    previewPane.addEventListener('scroll', () => syncScroll(previewPane, editor, 'preview'));
-
-    function highlightPreviewLine(lineIdx) {
-      previewPane.querySelectorAll('.sync-active').forEach(el => el.classList.remove('sync-active'));
-      let target = previewPane.querySelector(`[data-line="${lineIdx}"]`);
-      if (!target) {
-        // 找最近的前一个有 data-line 的元素
-        const all = [...previewPane.querySelectorAll('[data-line]')];
-        for (let i = all.length - 1; i >= 0; i--) {
-          if (Number(all[i].dataset.line) <= lineIdx) { target = all[i]; break; }
-        }
-      }
-      if (target) {
-        target.classList.add('sync-active');
-        if (viewMode === 'split') {
-          syncScrollLock = 'editor';
-          target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          if (syncScrollTimer) clearTimeout(syncScrollTimer);
-          syncScrollTimer = setTimeout(() => { syncScrollLock = null; }, 350);
-        }
-      }
-    }
-
-    function syncPreviewFromEditorCursor() {
-      if (viewMode !== 'split') return;
-      const lineIdx = editor.value.slice(0, editor.selectionStart).split('\n').length - 1;
-      highlightPreviewLine(lineIdx);
-    }
-
-    function locateEditorByLineAndText(lineIdx, selectedText, shouldFocus) {
-      if (viewMode === 'preview') return;
-      const lines = editor.value.split('\n');
-      const clamped = Math.max(0, Math.min(lines.length - 1, lineIdx));
-      let lineStart = 0;
-      for (let i = 0; i < clamped; i++) lineStart += lines[i].length + 1;
-      const lineLen = lines[clamped].length;
-
-      let selStart = lineStart;
-      let selEnd = lineStart + lineLen;
-      if (selectedText) {
-        const needle = selectedText.slice(0, 60);
-        const inLine = lines[clamped].indexOf(needle);
-        if (inLine !== -1) {
-          selStart = lineStart + inLine;
-          selEnd = selStart + needle.length;
-        } else {
-          const nearStart = Math.max(0, lineStart - 200);
-          const nearIdx = editor.value.indexOf(needle, nearStart);
-          if (nearIdx !== -1 && nearIdx < lineStart + lineLen + 300) {
-            selStart = nearIdx;
-            selEnd = nearIdx + needle.length;
-          }
-        }
-      }
-
-      syncScrollLock = 'preview';
-      const totalLines = Math.max(1, lines.length);
-      const targetScroll = (clamped / totalLines) * editor.scrollHeight - editor.clientHeight * 0.35;
-      editor.scrollTop = Math.max(0, targetScroll);
-      if (shouldFocus) {
-        editor.focus();
-        editor.setSelectionRange(selStart, selEnd);
-      }
-      if (syncScrollTimer) clearTimeout(syncScrollTimer);
-      syncScrollTimer = setTimeout(() => { syncScrollLock = null; }, 200);
-    }
-
-    editor.addEventListener('mouseup', (e) => {
-      captureSelection(editor, e);
-      syncPreviewFromEditorCursor();
-    });
-    editor.addEventListener('keyup', (e) => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End'].includes(e.key)) {
-        syncPreviewFromEditorCursor();
-      }
-    });
-    previewPane.addEventListener('mouseup', (e) => setTimeout(() => {
-      captureSelection(previewPane, e);
-      const selText = (window.getSelection()?.toString() || '').trim();
-      const block = e.target.closest('[data-line]');
-      if (block) {
-        const lineIdx = Number(block.dataset.line);
-        previewPane.querySelectorAll('.sync-active').forEach(el => el.classList.remove('sync-active'));
-        block.classList.add('sync-active');
-        // 若有划词文本，仅同步滚动定位但不抢焦点（保留悬浮「添加批注」按钮）；无划词文本则聚焦并选中该行方便直接修改
-        locateEditorByLineAndText(lineIdx, selText, !selText);
-      }
-    }, 0));
-
-    previewPane.addEventListener('click', (e) => {
-      const mark = e.target.closest('mark.comment-mark');
-      if (mark) {
-        hideFloatingBtn();
-        focusCommentCard(Number(mark.dataset.cidx));
-      }
-    });
-
+    // ---------- Global Events ----------
     document.addEventListener('mousedown', (e) => {
-      if (e.target !== floatingCommentBtn && !floatingCommentBtn.contains(e.target)) {
-        if (!e.target.closest('#previewPane, #editor')) hideFloatingBtn();
+      if (!floatingToolbar.contains(e.target) && !e.target.closest('#docCanvas, #rawEditor')) {
+        hideToolbar();
       }
-    });
-
-    floatingCommentBtn.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-    });
-    floatingCommentBtn.addEventListener('click', () => {
-      if (!pendingQuote) return;
-      setComposerQuote(pendingQuote);
-      hideFloatingBtn();
-      if (!showComments) {
-        showComments = true;
-        commentsDrawer.classList.remove('hidden');
-      }
-      commentInput.focus();
     });
 
     document.addEventListener('keydown', (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        if (autoSaveTimer) {
-          clearTimeout(autoSaveTimer);
-          autoSaveTimer = null;
-        }
-        if (!saveBtn.disabled) saveDoc(false);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && document.activeElement !== commentInput) {
+        if (autoSaveTimer) { clearTimeout(autoSaveTimer); autoSaveTimer = null; }
+        saveDoc(false);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && document.activeElement !== commentInput && document.activeElement !== docCanvas) {
         e.preventDefault();
-        if (e.shiftKey) redoDoc();
-        else undoDoc();
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y' && document.activeElement !== commentInput) {
-        e.preventDefault();
-        redoDoc();
+        if (e.shiftKey) redoDoc(); else undoDoc();
       } else if (e.key === 'Escape') {
-        hideFloatingBtn();
+        hideToolbar();
       }
     });
 
@@ -867,52 +969,40 @@
     saveBtn.addEventListener('click', () => saveDoc(false));
     document.getElementById('refreshBtn').addEventListener('click', () => loadFiles(true));
     fileSelect.addEventListener('change', () => loadDoc(fileSelect.value));
-    document.querySelectorAll('[data-mode]').forEach(btn => {
-      btn.addEventListener('click', () => setMode(btn.dataset.mode));
-    });
-    document.getElementById('toggleCommentsBtn').addEventListener('click', () => {
+    document.querySelectorAll('[data-mode]').forEach(btn => btn.addEventListener('click', () => setMode(btn.dataset.mode)));
+    document.getElementById('toggleCommentsBtn').addEventListener('click', (e) => {
       showComments = !showComments;
       commentsDrawer.classList.toggle('hidden', !showComments);
+      e.currentTarget.classList.toggle('active', showComments);
     });
     clearQuoteBtn.addEventListener('click', () => setComposerQuote(''));
     document.getElementById('addCommentBtn').addEventListener('click', submitComment);
 
-    copyCommentsBtn.addEventListener('click', async () => {
-      const open = comments.filter(c => !c.resolved);
-      if (!open.length) {
-        setStatus('暂无未解决批注');
-        return;
-      }
-      const mdText = open.map((c, i) =>
-        c.quote ? `${i + 1}. 「${c.quote}」\n   修改意见：${c.text}` : `${i + 1}. [全局] ${c.text}`
-      ).join('\n');
-      try {
-        await navigator.clipboard.writeText(mdText);
-        const orig = copyCommentsBtn.textContent;
-        copyCommentsBtn.textContent = '已复制 ✓';
-        setTimeout(() => { copyCommentsBtn.textContent = orig; }, 1500);
-      } catch {
-        setStatus('复制失败，请检查剪贴板权限', 'dirty');
-      }
-    });
-
     commentsList.addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-act]');
       if (btn) {
+        e.stopPropagation();
         const idx = Number(btn.dataset.idx);
         if (btn.dataset.act === 'resolve') comments[idx].resolved = !comments[idx].resolved;
-        else if (btn.dataset.act === 'del') {
-          comments.splice(idx, 1);
-          if (activeCommentIdx === idx) activeCommentIdx = -1;
-        }
-        updatePreview();
+        else if (btn.dataset.act === 'del') comments.splice(idx, 1);
         renderComments();
+        if (viewMode === 'doc') applyDocHighlights();
         await persistComments();
         return;
       }
       const card = e.target.closest('.comment-card');
-      if (card) {
-        jumpToQuote(Number(card.dataset.idx));
+      if (card) jumpToQuote(Number(card.dataset.idx));
+    });
+
+    copyCommentsBtn.addEventListener('click', async () => {
+      const open = comments.filter(c => !c.resolved);
+      if (!open.length) { setStatus('暂无未解决批注'); return; }
+      const txt = open.map((c, i) => c.quote ? `${i + 1}. 「${c.quote}」\n   意见：${c.text}` : `${i + 1}. [全局] ${c.text}`).join('\n');
+      try {
+        await navigator.clipboard.writeText(txt);
+        setStatus(`已复制 ${open.length} 条批注`, 'saved');
+      } catch {
+        setStatus('复制失败', 'dirty');
       }
     });
 
