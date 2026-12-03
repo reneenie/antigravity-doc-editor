@@ -8,7 +8,15 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const app = new SidecarApp();
 
 function getAppDataDir() {
-  return process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR || join(homedir(), '.gemini', 'antigravity');
+  const dataDir = process.env.ANTIGRAVITY_EXECUTABLE_DATA_DIR;
+  if (dataDir) {
+    for (let d = dataDir; d !== dirname(d); d = dirname(d)) {
+      if (basename(d) === 'sidecar_data') {
+        return dirname(d);
+      }
+    }
+  }
+  return join(homedir(), '.gemini', 'antigravity');
 }
 
 function getAllowedRoots() {
@@ -53,6 +61,24 @@ function listMdFiles(convId) {
 
   if (convId) {
     scanDir(join(appData, 'brain', convId), 'Current Conversation');
+  } else {
+    // Fallback: scan recently modified conversations in brain/
+    const brainDir = join(appData, 'brain');
+    if (existsSync(brainDir)) {
+      try {
+        const convDirs = readdirSync(brainDir)
+          .map((name) => {
+            const p = join(brainDir, name);
+            try { const st = statSync(p); return st.isDirectory() ? { name, p, mtime: st.mtimeMs } : null; } catch { return null; }
+          })
+          .filter(Boolean)
+          .sort((a, b) => b.mtime - a.mtime)
+          .slice(0, 8);
+        for (const c of convDirs) {
+          scanDir(c.p, `Conv ${c.name.slice(0, 8)}`);
+        }
+      } catch {}
+    }
   }
   const scratchDir = join(appData, 'scratch');
   if (existsSync(scratchDir)) {
